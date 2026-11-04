@@ -1,8 +1,37 @@
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight, Clock3, ShieldCheck } from "lucide-react";
+import {
+  ArrowRight,
+  CalendarDays,
+  Clock3,
+  HeartPulse,
+  QrCode,
+  ShieldCheck,
+} from "lucide-react";
 
+import { AnimalPhotoFeature } from "@/components/animal-photo";
 import { LandingFooter, LandingHeader } from "@/components/landing-chrome";
+
+const benefits = [
+  {
+    icon: CalendarDays,
+    title: "Su información, reunida",
+    description:
+      "Perfil y vacunas organizados en un pasaporte digital que puedes consultar.",
+  },
+  {
+    icon: QrCode,
+    title: "Lista para compartir",
+    description:
+      "Crea un enlace y un QR de solo lectura para una consulta veterinaria.",
+  },
+  {
+    icon: ShieldCheck,
+    title: "Permiso en tus manos",
+    description:
+      "Elige qué incluir, define cuándo vence y revócalo cuando quieras.",
+  },
+];
 
 export default function Home() {
   return (
@@ -56,6 +85,75 @@ export default function Home() {
               <span><strong>Acceso temporal</strong><small>Lo controlas tú</small></span>
             </div>
           </figure>
+        </div>
+      </section>
+
+      <section className="landing-home-overview">
+        <div className="landing-shell">
+          <div className="landing-home-section-heading">
+            <div>
+              <p className="landing-section-kicker">Cuidado que se organiza</p>
+              <h2>Menos datos dispersos. Más contexto para su cuidado.</h2>
+            </div>
+            <p>
+              VetBarrio acompaña al tutor antes, durante y después de una
+              consulta, sin reemplazar el criterio de su veterinaria.
+            </p>
+          </div>
+
+          <div className="landing-home-benefits">
+            {benefits.map(({ icon: Icon, title, description }) => (
+              <article className="landing-home-benefit" key={title}>
+                <span className="landing-home-benefit-icon">
+                  <Icon size={20} aria-hidden="true" />
+                </span>
+                <h3>{title}</h3>
+                <p>{description}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="landing-home-story">
+        <div className="landing-shell landing-home-story-grid">
+          <AnimalPhotoFeature
+            animal="together"
+            alt="Dos perros paseando juntos por un camino"
+            eyebrow="En cada etapa"
+            caption="Su historia de cuidado va con ustedes."
+          />
+          <div>
+            <p className="landing-section-kicker">Un registro que te acompaña</p>
+            <h2>En una nueva consulta, empieza por lo importante.</h2>
+            <p>
+              Cuando cambias de veterinaria, viajas o necesitas compartir sus
+              antecedentes, tener su información reunida puede hacer la
+              conversación más clara.
+            </p>
+            <Link href="/problema" className="landing-inline-cta">
+              Conoce el problema que resolvemos <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      <section className="landing-home-next">
+        <div className="landing-shell landing-home-next-inner">
+          <span className="landing-home-next-icon">
+            <HeartPulse size={22} aria-hidden="true" />
+          </span>
+          <div>
+            <p className="landing-section-kicker">Pensado desde el Perú</p>
+            <h2>Una herramienta sencilla para una necesidad cotidiana.</h2>
+            <p>
+              Proyecto universitario que pone el cuidado responsable y la
+              privacidad de las familias en el centro.
+            </p>
+          </div>
+          <Link href="/proyecto" className="landing-home-next-link">
+            Conoce VetBarrio <ArrowRight size={16} aria-hidden="true" />
+          </Link>
         </div>
       </section>
       <LandingFooter />

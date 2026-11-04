@@ -18,8 +18,8 @@ export default async function AuthenticationPage({
       <section className="page-shell auth-layout">
         <aside className="auth-photo-panel">
           <Image
-            src="/images/cat-portrait.jpg"
-            alt="Gato naranja descansando y mirando a cámara"
+            src="/images/dog-welcome.jpg"
+            alt="Perro pequeño de compañía mirando a cámara"
             fill
             priority
             sizes="(max-width: 760px) 100vw, 50vw"

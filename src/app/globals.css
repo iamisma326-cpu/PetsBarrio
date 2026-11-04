@@ -1527,6 +1527,397 @@ select {
   margin-top: 0.25rem;
 }
 
+.landing-home-overview {
+  background: #f7f6ef;
+  padding-block: clamp(3.75rem, 7vw, 6rem);
+}
+
+.landing-home-section-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 2rem;
+}
+
+.landing-home-section-heading h2,
+.landing-home-story-grid h2,
+.landing-home-next h2,
+.landing-how-intro-copy h2,
+.landing-how-section-title h2,
+.landing-how-share-heading h2,
+.landing-problem-intro-copy h2,
+.landing-problem-section-title h2,
+.landing-project-intro h2,
+.landing-project-method h2 {
+  margin: 0.7rem 0 0;
+  color: #273a30;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(1.9rem, 3.8vw, 3rem);
+  font-weight: 400;
+  letter-spacing: -0.05em;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+.landing-home-section-heading h2 {
+  max-width: 650px;
+}
+
+.landing-home-section-heading > p,
+.landing-home-story-grid > div > p:not(.landing-section-kicker),
+.landing-home-next-inner > div > p:last-child,
+.landing-how-intro-copy > p,
+.landing-problem-intro-copy > p,
+.landing-project-intro > p {
+  max-width: 470px;
+  margin: 0.75rem 0 0;
+  color: #647269;
+  font-size: 0.91rem;
+  line-height: 1.8;
+  text-wrap: pretty;
+}
+
+.landing-home-section-heading > p {
+  max-width: 355px;
+  margin: 0 0 0.2rem;
+}
+
+.landing-home-benefits {
+  display: grid;
+  gap: 0.9rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 2rem;
+}
+
+.landing-home-benefit {
+  min-height: 185px;
+  border: 1px solid #e4e6dc;
+  border-radius: 0.9rem;
+  background: #fffefa;
+  padding: 1.25rem 1.3rem;
+}
+
+.landing-home-benefit-icon {
+  display: grid;
+  width: 2.55rem;
+  height: 2.55rem;
+  place-items: center;
+  border: 1px solid #e1e7db;
+  border-radius: 0.78rem;
+  background: #eff3e8;
+  color: #4c7656;
+}
+
+.landing-home-benefit h3,
+.landing-project-feature h3 {
+  margin: 1rem 0 0;
+  color: #2b3d32;
+  font-size: 0.94rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.landing-home-benefit p,
+.landing-project-feature p {
+  max-width: 330px;
+  margin: 0.4rem 0 0;
+  color: #68756c;
+  font-size: 0.82rem;
+  line-height: 1.7;
+}
+
+.landing-home-story {
+  background: #eeefe6;
+  padding-block: clamp(3.5rem, 7vw, 5.75rem);
+}
+
+.landing-home-story-grid {
+  display: grid;
+  align-items: center;
+  gap: clamp(2rem, 6vw, 5rem);
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1fr);
+}
+
+.landing-home-story-grid .animal-photo-feature {
+  min-height: 330px;
+}
+
+.landing-home-story-grid h2 {
+  max-width: 570px;
+}
+
+.landing-home-story-grid > div > p:not(.landing-section-kicker) {
+  max-width: 500px;
+}
+
+.landing-home-next {
+  background: #fffefa;
+  padding-block: clamp(2.5rem, 5vw, 4rem);
+}
+
+.landing-home-next-inner {
+  display: grid;
+  align-items: center;
+  gap: 1.2rem;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  border: 1px solid #e3e7dd;
+  border-radius: 1rem;
+  background: #f4f5ee;
+  padding: clamp(1.2rem, 3vw, 2rem);
+}
+
+.landing-home-next-icon {
+  display: grid;
+  width: 3rem;
+  height: 3rem;
+  place-items: center;
+  border-radius: 0.9rem;
+  background: #e4ecdc;
+  color: #527d5b;
+}
+
+.landing-home-next h2 {
+  max-width: 600px;
+  margin-top: 0.45rem;
+  font-size: clamp(1.55rem, 2.7vw, 2.15rem);
+}
+
+.landing-home-next-inner > div > p:last-child {
+  margin-top: 0.4rem;
+  font-size: 0.83rem;
+}
+
+.landing-home-next-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: #376448;
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.landing-how-intro {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
+  margin-top: 2rem;
+}
+
+.landing-how-intro .animal-photo-feature {
+  min-height: 330px;
+}
+
+.landing-how-intro-copy h2,
+.landing-problem-intro-copy h2 {
+  margin-top: 0;
+  font-size: clamp(1.75rem, 3vw, 2.45rem);
+}
+
+.landing-how-facts {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 1.2rem;
+}
+
+.landing-how-facts span {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: #456b50;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.landing-how-section-title,
+.landing-problem-section-title {
+  margin-top: 3.2rem;
+}
+
+.landing-how-section-title h2,
+.landing-problem-section-title h2 {
+  font-size: clamp(1.8rem, 3.2vw, 2.55rem);
+}
+
+.landing-how-share-detail {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: 0.8fr 1.2fr;
+  margin-top: 1.4rem;
+  border: 1px solid #e1e6dc;
+  border-radius: 0.95rem;
+  background: #fffefa;
+  padding: clamp(1.2rem, 3vw, 1.8rem);
+}
+
+.landing-how-share-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+}
+
+.landing-how-share-heading > span {
+  display: grid;
+  width: 2.6rem;
+  height: 2.6rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 0.8rem;
+  background: #edf2e8;
+  color: #527d5b;
+}
+
+.landing-how-share-heading h2 {
+  margin-top: 0.35rem;
+  font-size: 1.45rem;
+}
+
+.landing-how-share-heading .landing-section-kicker {
+  font-size: 0.62rem;
+}
+
+.landing-how-share-options {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.landing-how-share-options > span {
+  display: grid;
+  gap: 0.15rem;
+  border-bottom: 1px solid #edf0e9;
+  padding-bottom: 0.55rem;
+}
+
+.landing-how-share-options > span:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.landing-how-share-options strong {
+  color: #35493a;
+  font-size: 0.79rem;
+}
+
+.landing-how-share-options small {
+  color: #738078;
+  font-size: 0.73rem;
+}
+
+.landing-problem-intro {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.82fr);
+}
+
+.landing-problem-intro .animal-photo-feature {
+  min-height: 320px;
+}
+
+.landing-problem-intro-copy > p {
+  max-width: 530px;
+}
+
+.landing-problem-section-title {
+  margin-top: 3rem;
+}
+
+.landing-challenge-grid {
+  margin-top: 1.2rem;
+}
+
+.landing-challenge {
+  min-height: 165px;
+}
+
+.landing-scenarios {
+  display: grid;
+  gap: 0.7rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 1rem;
+}
+
+.landing-scenarios article {
+  border-left: 2px solid #b6c8a9;
+  background: rgb(255 255 252 / 60%);
+  padding: 0.85rem 1rem;
+}
+
+.landing-scenarios article > span {
+  color: #748a72;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 0.9rem;
+}
+
+.landing-scenarios h3 {
+  margin: 0.25rem 0 0;
+  color: #334639;
+  font-size: 0.81rem;
+}
+
+.landing-scenarios p {
+  margin: 0.3rem 0 0;
+  color: #68756c;
+  font-size: 0.73rem;
+  line-height: 1.6;
+}
+
+.landing-project-intro {
+  display: grid;
+  align-items: end;
+  gap: 2rem;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
+  margin-top: 2.5rem;
+}
+
+.landing-project-intro h2,
+.landing-project-method h2 {
+  font-size: clamp(1.8rem, 3vw, 2.5rem);
+}
+
+.landing-project-intro > p {
+  max-width: 560px;
+  margin-top: 0;
+}
+
+.landing-project-features {
+  display: grid;
+  gap: 0.8rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 1.5rem;
+}
+
+.landing-project-feature {
+  border: 1px solid #e2e6dc;
+  border-radius: 0.85rem;
+  background: rgb(255 255 252 / 74%);
+  padding: 1.1rem;
+}
+
+.landing-project-feature h3 {
+  margin-top: 0.9rem;
+}
+
+.landing-project-method {
+  display: grid;
+  align-items: center;
+  gap: 2rem;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr);
+  margin-top: 1.2rem;
+  border-radius: 0.9rem;
+  background: #e9eee2;
+  padding: clamp(1.2rem, 3vw, 1.8rem);
+}
+
+.landing-project-method ul {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0;
+  padding-left: 1.1rem;
+  color: #586d5c;
+  font-size: 0.82rem;
+  line-height: 1.65;
+}
+
+.landing-project-method li::marker {
+  color: #6f936c;
+}
+
 .landing-home-photo {
   position: relative;
   min-height: 480px;
@@ -2271,6 +2662,60 @@ select {
   .landing-footer-note {
     margin-left: 0 !important;
     text-align: left;
+  }
+
+  .landing-home-section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+
+  .landing-home-benefits,
+  .landing-project-features,
+  .landing-scenarios {
+    grid-template-columns: 1fr;
+  }
+
+  .landing-home-benefit {
+    min-height: 0;
+  }
+
+  .landing-home-story-grid,
+  .landing-how-intro,
+  .landing-problem-intro,
+  .landing-project-intro,
+  .landing-how-share-detail,
+  .landing-project-method {
+    gap: 1.25rem;
+    grid-template-columns: 1fr;
+  }
+
+  .landing-home-story-grid .animal-photo-feature,
+  .landing-how-intro .animal-photo-feature,
+  .landing-problem-intro .animal-photo-feature {
+    min-height: 270px;
+  }
+
+  .landing-home-next-inner {
+    align-items: start;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .landing-home-next-link {
+    grid-column: 2;
+  }
+
+  .landing-how-section-title,
+  .landing-problem-section-title {
+    margin-top: 2.3rem;
+  }
+
+  .landing-how-share-heading h2 {
+    font-size: 1.25rem;
+  }
+
+  .landing-project-method ul {
+    padding-left: 1rem;
   }
 }
 

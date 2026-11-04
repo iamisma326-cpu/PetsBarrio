@@ -44,20 +44,32 @@ export default function HowItWorksPage() {
             digital sencillo de consultar y compartir.
           </p>
 
-          <div className="landing-photo-row">
+          <div className="landing-photo-row landing-how-intro">
             <AnimalPhotoFeature
               animal="cat"
               alt="Gato naranja mirando con curiosidad"
-              eyebrow="Información a mano"
-              caption="Más tiempo para enfocarse en su bienestar."
+              eyebrow="De la casa a la consulta"
+              caption="Una ficha útil, lista en tu celular."
             />
-            <p>
-              La ficha digital te ayuda a llegar a consulta con sus datos
-              organizados. El profesional veterinario sigue siendo quien evalúa
-              y orienta su cuidado.
-            </p>
+            <div className="landing-how-intro-copy">
+              <h2>Un flujo simple, con permisos claros.</h2>
+              <p>
+                El tutor registra la información y crea un acceso de consulta
+                cuando lo necesita. No hace falta entregar la cuenta ni dejar
+                acceso permanente al historial.
+              </p>
+              <div className="landing-how-facts">
+                <span><ShieldCheck size={16} aria-hidden="true" /> Solo lectura</span>
+                <span><Clock3 size={16} aria-hidden="true" /> 1, 24 o 72 horas</span>
+                <span><QrCode size={16} aria-hidden="true" /> Enlace y QR reales</span>
+              </div>
+            </div>
           </div>
 
+          <div className="landing-how-section-title">
+            <p className="landing-section-kicker">Así se usa</p>
+            <h2>Tres pasos para compartir con confianza.</h2>
+          </div>
           <div className="landing-steps landing-subpage-steps">
             {steps.map(({ icon: Icon, title, description }, index) => (
               <article className="landing-step" key={title}>
@@ -79,6 +91,21 @@ export default function HowItWorksPage() {
               <strong>Tu información, tus decisiones.</strong> El QR abre un
               enlace de solo lectura con permisos limitados y temporales.
             </p>
+          </div>
+
+          <div className="landing-how-share-detail">
+            <div className="landing-how-share-heading">
+              <span><ShieldCheck size={20} aria-hidden="true" /></span>
+              <div>
+                <p className="landing-section-kicker">Tú decides qué mostrar</p>
+                <h2>La veterinaria ve solo lo que incluyes.</h2>
+              </div>
+            </div>
+            <div className="landing-how-share-options">
+              <span><strong>Datos básicos</strong><small>Nombre y perfil de tu mascota</small></span>
+              <span><strong>Historial de vacunas</strong><small>Registros añadidos por el tutor</small></span>
+              <span><strong>Vencimiento</strong><small>1, 24 o 72 horas; revocable antes</small></span>
+            </div>
           </div>
 
           <Link href="/auth/sign-up" className="landing-inline-cta">

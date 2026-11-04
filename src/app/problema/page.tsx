@@ -45,20 +45,31 @@ export default function ProblemPage() {
             complicado.
           </p>
 
-          <div className="landing-photo-row landing-photo-row-reverse">
-            <p>
-              En el Perú, el cuidado de perros y gatos suele pasar por distintas
-              familias, barrios y centros veterinarios. Tener sus antecedentes
-              accesibles puede ayudar a compartir mejor el contexto.
-            </p>
+          <div className="landing-photo-row landing-problem-intro">
             <AnimalPhotoFeature
-              animal="dog"
-              alt="Perro sentado en un patio, acompañado por su familia"
-              eyebrow="Una historia compartida"
-              caption="Sus datos viajan con quien lo cuida."
+              animal="beach"
+              alt="Perro disfrutando junto al mar"
+              eyebrow="Una realidad cotidiana"
+              caption="Los cuidados ocurren en muchos momentos."
             />
+            <div className="landing-problem-intro-copy">
+              <h2>Los datos importantes suelen quedar en más de un lugar.</h2>
+              <p>
+                Una cartilla guardada en casa, una fecha en el celular y un
+                recuerdo de la última visita: al cambiar de clínica o atender
+                una urgencia, reconstruir esa historia puede tomar tiempo.
+              </p>
+              <p>
+                VetBarrio propone reunir el perfil y las vacunas para que el
+                tutor los tenga disponibles y decida si los comparte.
+              </p>
+            </div>
           </div>
 
+          <div className="landing-problem-section-title">
+            <p className="landing-section-kicker">Lo que puede pasar</p>
+            <h2>Momentos en los que tener sus datos a mano ayuda.</h2>
+          </div>
           <div className="landing-challenge-grid">
             {challenges.map(({ icon: Icon, title, description }) => (
               <article className="landing-challenge" key={title}>
@@ -71,12 +82,30 @@ export default function ProblemPage() {
             ))}
           </div>
 
+          <div className="landing-scenarios">
+            <article>
+              <span>01</span>
+              <h3>Primera visita</h3>
+              <p>Compartir antecedentes con un centro veterinario nuevo.</p>
+            </article>
+            <article>
+              <span>02</span>
+              <h3>Una mudanza</h3>
+              <p>Seguir llevando su información aunque cambie la rutina.</p>
+            </article>
+            <article>
+              <span>03</span>
+              <h3>Una consulta imprevista</h3>
+              <p>Consultar rápidamente los registros disponibles del tutor.</p>
+            </article>
+          </div>
+
           <div className="landing-solution-note">
-            <strong>La propuesta de VetBarrio</strong>
+            <strong>Qué resuelve —y qué no— VetBarrio</strong>
             <p>
-              Un pasaporte digital portátil para reunir vacunas y cuidados, y
-              compartirlos con una veterinaria con permiso temporal. No
-              diagnostica ni reemplaza la atención profesional.
+              Ayuda a organizar y compartir información ingresada por el tutor.
+              No verifica por sí solo los registros, no diagnostica ni reemplaza
+              la evaluación de un profesional veterinario.
             </p>
           </div>
 
