@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LogOut, MessageCircle } from "lucide-react";
+import { LogOut, MessageCircle, PawPrint } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -23,21 +23,31 @@ export function DashboardHeader({ name }: { name: string }) {
   }
 
   return (
-    <header className="page-shell flex items-center justify-between gap-3 py-5">
-      <Link href="/dashboard" className="brand-lockup" aria-label="VetBarrio, panel">
-        <span className="brand-mark">V</span><span>VetBarrio</span>
-      </Link>
-      <div className="flex items-center gap-2 sm:gap-4">
-        <Link className="button button-secondary min-h-11 px-3 sm:px-4" href="/dashboard/mensajes">
-          <MessageCircle size={15} aria-hidden="true" />
-          <span>Mensajes</span>
+    <header className="dashboard-header">
+      <div className="landing-shell dashboard-nav">
+        <Link href="/dashboard" className="landing-brand" aria-label="VetBarrio, panel">
+          <span className="landing-brand-mark">
+            <PawPrint size={19} strokeWidth={2.3} aria-hidden="true" />
+          </span>
+          <span>VetBarrio</span>
         </Link>
-        <span className="hidden max-w-40 truncate text-sm text-muted sm:inline">{name}</span>
-        <button className="button button-secondary min-h-11 px-3 sm:px-4" onClick={signOut} disabled={pending}>
-          <LogOut size={15} aria-hidden="true" />
-          <span className="hidden sm:inline">{pending ? "Saliendo…" : "Cerrar sesión"}</span>
-          <span className="sm:hidden">Salir</span>
-        </button>
+        <div className="dashboard-header-actions">
+          <span className="dashboard-user-name">{name}</span>
+          <Link className="dashboard-header-button" href="/dashboard/mensajes" aria-label="Mensajes">
+            <MessageCircle size={15} aria-hidden="true" />
+            <span>Mensajes</span>
+          </Link>
+          <button
+            className="dashboard-header-button"
+            onClick={signOut}
+            disabled={pending}
+            aria-label={pending ? "Cerrando sesión" : "Cerrar sesión"}
+          >
+            <LogOut size={15} aria-hidden="true" />
+            <span className="dashboard-logout-label">{pending ? "Saliendo…" : "Cerrar sesión"}</span>
+            <span className="dashboard-logout-short">{pending ? "Saliendo…" : "Salir"}</span>
+          </button>
+        </div>
       </div>
     </header>
   );

@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import Image from "next/image";
 
 import { AuthForm } from "@/components/auth-form";
-import { SiteHeader } from "@/components/site-header";
+import { LandingHeader } from "@/components/landing-chrome";
 
 export default async function AuthenticationPage({
   params,
@@ -13,9 +13,9 @@ export default async function AuthenticationPage({
   const isSignUp = path === "sign-up";
 
   return (
-    <main className="auth-page min-h-screen">
-      <SiteHeader />
-      <section className="page-shell auth-layout">
+    <main className="landing auth-page min-h-screen">
+      <LandingHeader />
+      <section className="landing-shell auth-layout">
         <aside className="auth-photo-panel">
           <Image
             src="/images/dog-welcome.jpg"
