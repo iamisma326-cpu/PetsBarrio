@@ -25,50 +25,58 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Los filtros no son válidos." }, { status: 400 });
   }
 
-  const { data: session } = await auth.getSession();
-  const clauses = [eq(lostFoundReports.status, "active")];
-  if (filters.data.reportType !== "all") {
-    clauses.push(eq(lostFoundReports.reportType, filters.data.reportType));
-  }
-  if (filters.data.speciesCode) {
-    clauses.push(eq(lostFoundReports.speciesCode, filters.data.speciesCode));
-  }
+  try {
+    const { data: session } = await auth.getSession();
+    const clauses = [eq(lostFoundReports.status, "active")];
+    if (filters.data.reportType !== "all") {
+      clauses.push(eq(lostFoundReports.reportType, filters.data.reportType));
+    }
+    if (filters.data.speciesCode) {
+      clauses.push(eq(lostFoundReports.speciesCode, filters.data.speciesCode));
+    }
 
-  const reports = await db
-    .select({
-      id: lostFoundReports.id,
-      reportType: lostFoundReports.reportType,
-      speciesCode: lostFoundReports.speciesCode,
-      speciesName: species.name,
-      petName: lostFoundReports.petName,
-      description: lostFoundReports.description,
-      region: lostFoundReports.region,
-      district: lostFoundReports.district,
-      lastSeenOn: lostFoundReports.lastSeenOn,
-      createdAt: lostFoundReports.createdAt,
-      hasPhoto: lostFoundReportPhotos.reportId,
-      isOwner: session?.user
-        ? sql<boolean>`${lostFoundReports.reporterUserId} = ${session.user.id}`
-        : sql<boolean>`false`,
-    })
-    .from(lostFoundReports)
-    .innerJoin(species, eq(species.code, lostFoundReports.speciesCode))
-    .leftJoin(lostFoundReportPhotos, eq(lostFoundReportPhotos.reportId, lostFoundReports.id))
-    .where(and(...clauses))
-    .orderBy(desc(lostFoundReports.createdAt))
-    .limit(30);
+    const reports = await db
+      .select({
+        id: lostFoundReports.id,
+        reportType: lostFoundReports.reportType,
+        speciesCode: lostFoundReports.speciesCode,
+        speciesName: species.name,
+        petName: lostFoundReports.petName,
+        description: lostFoundReports.description,
+        region: lostFoundReports.region,
+        district: lostFoundReports.district,
+        lastSeenOn: lostFoundReports.lastSeenOn,
+        createdAt: lostFoundReports.createdAt,
+        hasPhoto: lostFoundReportPhotos.reportId,
+        isOwner: session?.user
+          ? sql<boolean>`${lostFoundReports.reporterUserId} = ${session.user.id}`
+          : sql<boolean>`false`,
+      })
+      .from(lostFoundReports)
+      .innerJoin(species, eq(species.code, lostFoundReports.speciesCode))
+      .leftJoin(lostFoundReportPhotos, eq(lostFoundReportPhotos.reportId, lostFoundReports.id))
+      .where(and(...clauses))
+      .orderBy(desc(lostFoundReports.createdAt))
+      .limit(30);
 
-  return NextResponse.json(
-    {
-      reports: reports.map(({ hasPhoto, isOwner, ...report }) => ({
-        ...report,
-        hasPhoto: Boolean(hasPhoto),
-        isOwner: Boolean(isOwner),
-        photoUrl: hasPhoto ? `/api/lost-found/reports/${report.id}/photo` : null,
-      })),
-    },
-    { headers: { "Cache-Control": "private, no-store" } },
-  );
+    return NextResponse.json(
+      {
+        reports: reports.map(({ hasPhoto, isOwner, ...report }) => ({
+          ...report,
+          hasPhoto: Boolean(hasPhoto),
+          isOwner: Boolean(isOwner),
+          photoUrl: hasPhoto ? `/api/lost-found/reports/${report.id}/photo` : null,
+        })),
+      },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
+  } catch (error) {
+    console.error("Failed to load public lost-and-found reports.", error);
+    return NextResponse.json(
+      { error: "No se pudieron cargar los avisos. Inténtalo más tarde." },
+      { status: 500, headers: { "Cache-Control": "no-store" } },
+    );
+  }
 }
 
 export async function POST(request: Request) {

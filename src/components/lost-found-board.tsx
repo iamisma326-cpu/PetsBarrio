@@ -58,8 +58,16 @@ export function LostFoundBoard() {
 
     try {
       const response = await fetch("/api/lost-found?type=all", { cache: "no-store" });
-      const result = await response.json();
+      let result: { reports?: Report[]; error?: string };
+      try {
+        result = await response.json();
+      } catch {
+        throw new Error(`El servidor respondió de forma inesperada (${response.status}).`);
+      }
       if (!response.ok) throw new Error(result.error ?? "No se pudieron cargar los avisos.");
+      if (!Array.isArray(result.reports)) {
+        throw new Error("La respuesta del servidor no contiene una lista de avisos válida.");
+      }
       setReports(result.reports);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "No se pudieron cargar los avisos.");
@@ -260,7 +268,7 @@ export function LostFoundBoard() {
           {error && !authRequired && <p className="error-message" role="alert">{error}</p>}
           {loading ? (
             <div className="lost-found-empty"><LoaderCircle className="animate-spin" size={23} /> Cargando avisos…</div>
-          ) : visibleReports.length === 0 ? (
+          ) : error ? null : visibleReports.length === 0 ? (
             <div className="lost-found-empty"><Search size={23} /><strong>Aún no hay avisos en esta búsqueda.</strong><span>Prueba otro filtro o publica el primer aviso.</span></div>
           ) : (
             <div className="lost-found-cards">
