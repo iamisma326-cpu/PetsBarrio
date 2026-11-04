@@ -15,6 +15,13 @@
       "when": 1793756551906,
       "tag": "0001_thick_sauron",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793762467990,
+      "tag": "0002_cooing_starhawk",
+      "breakpoints": true
     }
   ]
 }

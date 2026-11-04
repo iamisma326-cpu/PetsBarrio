@@ -12,6 +12,21 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 
+export const userProfiles = pgTable(
+  "user_profiles",
+  {
+    userId: text("user_id").primaryKey(),
+    givenNames: varchar("given_names", { length: 120 }).notNull(),
+    surnames: varchar("surnames", { length: 120 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("user_profiles_given_names_not_empty", sql`char_length(btrim(${table.givenNames})) > 0`),
+    check("user_profiles_surnames_not_empty", sql`char_length(btrim(${table.surnames})) > 0`),
+  ],
+);
+
 export const species = pgTable("species", {
   code: varchar("code", { length: 24 }).primaryKey(),
   name: varchar("name", { length: 80 }).notNull().unique(),
