@@ -1,0 +1,2 @@
+ALTER TABLE "pet_photos" ADD COLUMN "is_primary" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "pet_photos_primary_per_pet_unique" ON "pet_photos" USING btree ("pet_id") WHERE "pet_photos"."is_primary" = true;

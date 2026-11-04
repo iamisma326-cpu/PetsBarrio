@@ -57,6 +57,20 @@
       "when": 1793799235191,
       "tag": "0007_seed_pet_species_and_breeds",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1793800135942,
+      "tag": "0008_even_sway",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1793800138617,
+      "tag": "0009_backfill_pet_photo_primary",
+      "breakpoints": true
     }
   ]
 }

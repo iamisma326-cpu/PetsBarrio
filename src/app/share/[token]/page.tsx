@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -9,6 +10,7 @@ import { getPetAgeLabel } from "@/lib/pets/age";
 import {
   pets,
   petBreeds,
+  petPhotos,
   recordShareAccessEvents,
   recordShareGrantScopes,
   recordShareGrants,
@@ -16,6 +18,7 @@ import {
   vaccinationRecords,
   vaccineCatalog,
 } from "@/db/schema";
+import { signPetPhotoUrl } from "@/lib/pets/photos";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -77,6 +80,16 @@ export default async function SharedPassportPage({
   await db.insert(recordShareAccessEvents).values({ grantId: grant.id });
   const includesProfile = scopeSet.has("profile");
 
+  const [primaryPhoto] = includesProfile
+    ? await db
+        .select({ objectKey: petPhotos.objectKey })
+        .from(petPhotos)
+        .where(eq(petPhotos.petId, pet.id))
+        .orderBy(desc(petPhotos.isPrimary), desc(petPhotos.createdAt))
+        .limit(1)
+    : [];
+  const photoUrl = primaryPhoto ? await signPetPhotoUrl(primaryPhoto.objectKey) : null;
+
   const vaccinations = scopeSet.has("vaccinations")
     ? await db
         .select({
@@ -98,6 +111,17 @@ export default async function SharedPassportPage({
         <section className="surface-card mt-7 sm:mt-10">
           <p className="eyebrow"><span className="eyebrow-dot" /> Pasaporte compartido</p>
           <h1 className="mt-3 text-3xl font-semibold tracking-tight">{includesProfile ? pet.name : "Pasaporte de mascota"}</h1>
+          {includesProfile && photoUrl && (
+            <Image
+              alt={`Foto de ${pet.name}`}
+              className="mt-4 h-44 w-44 rounded-2xl object-cover sm:h-52 sm:w-52"
+              src={photoUrl}
+              width={400}
+              height={400}
+              unoptimized
+              priority
+            />
+          )}
           {includesProfile && (
             <p className="mt-2 text-sm text-muted">
               {pet.speciesName}

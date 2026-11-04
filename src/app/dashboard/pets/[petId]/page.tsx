@@ -1,5 +1,6 @@
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { ArrowLeft, CalendarDays, HeartPulse, PawPrint, Pencil } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
@@ -11,6 +12,7 @@ import { db } from "@/db/client";
 import {
   pets,
   petBreeds,
+  petPhotos,
   recordShareGrants,
   species,
   vaccineCatalog,
@@ -18,6 +20,7 @@ import {
 } from "@/db/schema";
 import { auth } from "@/lib/auth/server";
 import { getPetAgeLabel } from "@/lib/pets/age";
+import { signPetPhotoUrl } from "@/lib/pets/photos";
 
 export const dynamic = "force-dynamic";
 
@@ -49,7 +52,7 @@ export default async function PetPassportPage({
 
   if (!pet) notFound();
 
-  const [vaccinations, vaccines, activeShares] = await Promise.all([
+  const [vaccinations, vaccines, activeShares, primaryPhotoRows] = await Promise.all([
     db
       .select({
         id: vaccinationRecords.id,
@@ -83,7 +86,16 @@ export default async function PetPassportPage({
           gt(recordShareGrants.expiresAt, new Date()),
         ),
       ),
+    db
+      .select({ objectKey: petPhotos.objectKey })
+      .from(petPhotos)
+      .where(and(eq(petPhotos.petId, pet.id), eq(petPhotos.ownerId, session.user.id)))
+      .orderBy(desc(petPhotos.isPrimary), desc(petPhotos.createdAt))
+      .limit(1),
   ]);
+
+  const primaryPhoto = primaryPhotoRows[0];
+  const photoUrl = primaryPhoto ? await signPetPhotoUrl(primaryPhoto.objectKey) : null;
 
   return (
     <main className="min-h-screen">
@@ -99,7 +111,18 @@ export default async function PetPassportPage({
         </div>
 
         <div className="surface-card mt-4 flex flex-col gap-4 sm:flex-row sm:items-center">
-          <span className="pet-avatar !h-16 !w-16" aria-hidden="true">{pet.name.slice(0, 1).toUpperCase()}</span>
+          {photoUrl ? (
+            <Image
+              alt={`Foto de ${pet.name}`}
+              className="h-16 w-16 rounded-2xl border-2 border-white object-cover shadow"
+              src={photoUrl}
+              width={160}
+              height={160}
+              unoptimized
+            />
+          ) : (
+            <span className="pet-avatar !h-16 !w-16" aria-hidden="true">{pet.name.slice(0, 1).toUpperCase()}</span>
+          )}
           <div className="min-w-0 flex-1">
             <p className="eyebrow"><PawPrint size={13} aria-hidden="true" /> Pasaporte digital</p>
             <h1 className="mt-1 truncate text-3xl font-semibold tracking-tight">{pet.name}</h1>

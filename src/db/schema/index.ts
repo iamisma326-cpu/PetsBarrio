@@ -12,6 +12,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -263,7 +264,13 @@ export const petPhotos = pgTable(
     ownerId: text("owner_id").notNull(),
     objectKey: varchar("object_key", { length: 300 }).notNull().unique(),
     contentType: varchar("content_type", { length: 40 }).notNull(),
+    isPrimary: boolean("is_primary").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("pet_photos_pet_idx").on(table.petId, table.createdAt)],
+  (table) => [
+    index("pet_photos_pet_idx").on(table.petId, table.createdAt),
+    uniqueIndex("pet_photos_primary_per_pet_unique")
+      .on(table.petId)
+      .where(sql`${table.isPrimary} = true`),
+  ],
 );
