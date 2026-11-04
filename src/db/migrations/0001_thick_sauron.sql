@@ -1,0 +1,2 @@
+ALTER TABLE "record_share_grants" ADD CONSTRAINT "record_share_expires_after_created" CHECK ("record_share_grants"."expires_at" > "record_share_grants"."created_at");--> statement-breakpoint
+ALTER TABLE "vaccination_records" ADD CONSTRAINT "vaccination_next_due_after_administered" CHECK ("vaccination_records"."next_due_on" IS NULL OR "vaccination_records"."next_due_on" >= "vaccination_records"."administered_on");

@@ -1,0 +1,143 @@
+import { and, eq, gt, isNull } from "drizzle-orm";
+import { ArrowLeft, CalendarDays, PawPrint } from "lucide-react";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+
+import { DashboardHeader } from "@/components/dashboard-header";
+import { PetPhoto } from "@/components/pet-photo";
+import { SharePassport } from "@/components/share-passport";
+import { VaccinationForm } from "@/components/vaccination-form";
+import { db } from "@/db/client";
+import {
+  pets,
+  recordShareGrants,
+  vaccineCatalog,
+  vaccinationRecords,
+} from "@/db/schema";
+import { auth } from "@/lib/auth/server";
+
+export const dynamic = "force-dynamic";
+
+export default async function PetPassportPage({
+  params,
+}: PageProps<"/dashboard/pets/[petId]">) {
+  const { data: session } = await auth.getSession();
+  if (!session?.user) redirect("/auth/sign-in");
+  const { petId } = await params;
+
+  const [pet] = await db
+    .select()
+    .from(pets)
+    .where(and(eq(pets.id, petId), eq(pets.ownerId, session.user.id), isNull(pets.archivedAt)))
+    .limit(1);
+
+  if (!pet) notFound();
+
+  const [vaccinations, vaccines, activeShares] = await Promise.all([
+    db
+      .select({
+        id: vaccinationRecords.id,
+        vaccineName: vaccineCatalog.name,
+        administeredOn: vaccinationRecords.administeredOn,
+        nextDueOn: vaccinationRecords.nextDueOn,
+        verifiedAt: vaccinationRecords.verifiedAt,
+        notes: vaccinationRecords.notes,
+      })
+      .from(vaccinationRecords)
+      .innerJoin(vaccineCatalog, eq(vaccineCatalog.code, vaccinationRecords.vaccineCode))
+      .where(eq(vaccinationRecords.petId, pet.id))
+      .orderBy(vaccinationRecords.administeredOn),
+    db
+      .select({ code: vaccineCatalog.code, name: vaccineCatalog.name })
+      .from(vaccineCatalog)
+      .where(eq(vaccineCatalog.isActive, true))
+      .orderBy(vaccineCatalog.name),
+    db
+      .select({
+        id: recordShareGrants.id,
+        recipientLabel: recordShareGrants.recipientLabel,
+        expiresAt: recordShareGrants.expiresAt,
+      })
+      .from(recordShareGrants)
+      .where(
+        and(
+          eq(recordShareGrants.petId, pet.id),
+          eq(recordShareGrants.createdByUserId, session.user.id),
+          isNull(recordShareGrants.revokedAt),
+          gt(recordShareGrants.expiresAt, new Date()),
+        ),
+      ),
+  ]);
+
+  return (
+    <main className="min-h-screen">
+      <DashboardHeader name={session.user.name || session.user.email} />
+      <section className="page-shell max-w-4xl pb-16 pt-6 sm:pt-10">
+        <Link className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-green hover:underline" href="/dashboard">
+          <ArrowLeft size={16} aria-hidden="true" /> Mis mascotas
+        </Link>
+
+        <div className="surface-card mt-4 flex flex-col gap-4 sm:flex-row sm:items-center">
+          <span className="pet-avatar !h-16 !w-16" aria-hidden="true">{pet.name.slice(0, 1).toUpperCase()}</span>
+          <div className="min-w-0 flex-1">
+            <p className="eyebrow"><PawPrint size={13} aria-hidden="true" /> Pasaporte digital</p>
+            <h1 className="mt-1 truncate text-3xl font-semibold tracking-tight">{pet.name}</h1>
+            <p className="mt-1 text-sm text-muted">
+              {pet.speciesCode === "dog" ? "Perro" : pet.speciesCode === "cat" ? "Gato" : "Otra especie"}
+              {pet.birthDate ? ` · Nació el ${pet.birthDate}` : ""}
+            </p>
+          </div>
+          <span className="status-pill self-start sm:self-center">Bajo tu control</span>
+        </div>
+
+        <div className="mt-5 grid gap-5 lg:grid-cols-[1.1fr_.9fr]">
+          <section className="surface-card" aria-labelledby="vaccines-title">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="eyebrow"><CalendarDays size={13} aria-hidden="true" /> Historial</p>
+                <h2 id="vaccines-title" className="mt-1 text-xl font-semibold">Vacunas</h2>
+              </div>
+              <span className="status-pill">{vaccinations.length} {vaccinations.length === 1 ? "registro" : "registros"}</span>
+            </div>
+            {vaccinations.length ? (
+              <ul className="mt-4 divide-y divide-[#e8ebe4]">
+                {vaccinations.map((record) => (
+                  <li className="py-3" key={record.id}>
+                    <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                      <strong className="text-sm">{record.vaccineName}</strong>
+                      <span className="text-xs text-muted">{record.administeredOn}</span>
+                    </div>
+                    <p className="mt-1 text-xs text-muted">
+                      {record.verifiedAt ? "Verificado por veterinaria" : "Registrado por tutor"}
+                      {record.nextDueOn ? ` · Próxima fecha sugerida: ${record.nextDueOn}` : ""}
+                    </p>
+                    {record.notes && <p className="mt-1 text-xs text-muted">{record.notes}</p>}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-4 rounded-xl bg-[#f7f8f4] p-4 text-sm text-muted">Aún no hay vacunas. Agrega un registro para completar el pasaporte.</p>
+            )}
+          </section>
+          <VaccinationForm petId={pet.id} vaccines={vaccines} />
+        </div>
+
+        <div className="mt-5">
+          <PetPhoto petId={pet.id} petName={pet.name} />
+        </div>
+        <div className="mt-5">
+          <SharePassport
+            petId={pet.id}
+            activeShares={activeShares.map((share) => ({
+              ...share,
+              expiresAt: share.expiresAt.toISOString(),
+            }))}
+          />
+        </div>
+        <p className="mt-5 text-xs leading-5 text-muted">
+          VetBarrio organiza la información; no verifica por sí mismo la aplicación de vacunas ni reemplaza la evaluación veterinaria.
+        </p>
+      </section>
+    </main>
+  );
+}
