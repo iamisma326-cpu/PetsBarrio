@@ -1527,6 +1527,335 @@ select {
   margin-top: 0.25rem;
 }
 
+.landing-home-photo {
+  position: relative;
+  min-height: 480px;
+  overflow: visible;
+  margin: 0;
+  border: 1px solid rgb(255 255 255 / 28%);
+  border-radius: 1rem;
+  background: #d7ddc9;
+  box-shadow: 0 25px 65px rgb(11 31 22 / 24%);
+}
+
+.landing-home-photo > img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  object-position: 50% 35%;
+}
+
+.landing-home-photo::after {
+  position: absolute;
+  inset: 30% 0 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, transparent 0%, rgb(18 37 26 / 72%) 100%);
+  content: "";
+  pointer-events: none;
+}
+
+.landing-home-photo-caption {
+  position: absolute;
+  z-index: 1;
+  right: 1.3rem;
+  bottom: 1.35rem;
+  left: 1.3rem;
+  display: grid;
+  gap: 0.35rem;
+  color: #fff;
+}
+
+.landing-home-photo-caption span {
+  color: rgb(255 255 255 / 80%);
+  font-size: 0.73rem;
+}
+
+.landing-home-photo-caption strong {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.6rem;
+  font-weight: 400;
+  letter-spacing: -0.035em;
+}
+
+.landing-photo-badge {
+  position: absolute;
+  z-index: 2;
+  top: 1rem;
+  left: -1.2rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  border: 1px solid rgb(32 58 43 / 9%);
+  border-radius: 0.75rem;
+  background: #fffefa;
+  padding: 0.65rem 0.8rem;
+  color: #273f30;
+  box-shadow: 0 10px 24px rgb(11 31 22 / 15%);
+}
+
+.landing-photo-badge > span:first-child {
+  display: grid;
+  width: 1.9rem;
+  height: 1.9rem;
+  place-items: center;
+  border-radius: 0.6rem;
+  background: #edf2e8;
+  color: #527d5b;
+}
+
+.landing-photo-badge strong,
+.landing-photo-badge small {
+  display: block;
+}
+
+.landing-photo-badge strong {
+  font-size: 0.68rem;
+}
+
+.landing-photo-badge small {
+  margin-top: 0.12rem;
+  color: #77837a;
+  font-size: 0.6rem;
+}
+
+.landing-photo-row {
+  display: grid;
+  align-items: center;
+  gap: clamp(1.5rem, 5vw, 4rem);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.7fr);
+  margin-top: 2rem;
+}
+
+.landing-photo-row > p {
+  max-width: 430px;
+  margin: 0;
+  color: #617067;
+  font-size: 0.94rem;
+  line-height: 1.8;
+}
+
+.animal-photo-feature {
+  position: relative;
+  min-height: 250px;
+  overflow: hidden;
+  margin: 0;
+  border-radius: 0.9rem;
+  background: #d7ddc9;
+}
+
+.animal-photo-feature > img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 38%;
+  transition: transform 450ms ease;
+}
+
+.animal-photo-feature:hover > img {
+  transform: scale(1.025);
+}
+
+.animal-photo-feature::after {
+  position: absolute;
+  inset: 35% 0 0;
+  background: linear-gradient(180deg, transparent, rgb(20 37 27 / 76%));
+  content: "";
+  pointer-events: none;
+}
+
+.animal-photo-feature figcaption {
+  position: absolute;
+  z-index: 1;
+  right: 1rem;
+  bottom: 1rem;
+  left: 1rem;
+  display: grid;
+  gap: 0.25rem;
+  color: #fff;
+}
+
+.animal-photo-feature figcaption span {
+  color: rgb(255 255 255 / 78%);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.animal-photo-feature figcaption strong {
+  font-size: 0.93rem;
+  font-weight: 650;
+}
+
+.animal-photo-pair {
+  position: relative;
+  display: flex;
+  min-height: 270px;
+  align-items: center;
+  max-width: 600px;
+  margin: 2rem 0 0;
+}
+
+.animal-photo-pair-dog,
+.animal-photo-pair-cat {
+  position: relative;
+  overflow: hidden;
+  border: 5px solid var(--cream);
+  border-radius: 0.9rem;
+  background: #d7ddc9;
+  box-shadow: 0 12px 30px rgb(31 53 38 / 13%);
+}
+
+.animal-photo-pair-dog {
+  width: 52%;
+  height: 260px;
+}
+
+.animal-photo-pair-cat {
+  z-index: 1;
+  width: 43%;
+  height: 220px;
+  margin-left: -3%;
+  margin-top: 2.5rem;
+}
+
+.animal-photo-pair-dog img,
+.animal-photo-pair-cat img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.animal-photo-pair-dog img {
+  object-position: center 40%;
+}
+
+.animal-photo-pair-cat img {
+  object-position: center 40%;
+}
+
+.animal-photo-pair figcaption {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  color: #66766b;
+  font-size: 0.77rem;
+}
+
+.auth-page {
+  background:
+    radial-gradient(ellipse at 86% 13%, rgb(221 232 213 / 42%), transparent 30rem),
+    var(--background);
+}
+
+.auth-layout {
+  display: grid;
+  min-height: calc(100vh - 5rem);
+  align-items: stretch;
+  gap: clamp(2.5rem, 7vw, 6rem);
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 0.85fr);
+  padding-block: 2.5rem;
+}
+
+.auth-photo-panel {
+  position: relative;
+  min-height: 590px;
+  overflow: hidden;
+  border-radius: 1.2rem;
+  background: #5a705c;
+}
+
+.auth-photo-panel > img {
+  object-fit: cover;
+  object-position: 48% 40%;
+}
+
+.auth-photo-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgb(18 34 25 / 5%) 5%, rgb(18 34 25 / 79%) 100%);
+}
+
+.auth-photo-copy {
+  position: absolute;
+  right: clamp(1.25rem, 4vw, 3rem);
+  bottom: clamp(1.5rem, 5vw, 3rem);
+  left: clamp(1.25rem, 4vw, 3rem);
+  max-width: 520px;
+  color: #fff;
+}
+
+.auth-photo-eyebrow {
+  margin: 0;
+  color: #e0ebc2;
+  font-size: 0.7rem;
+  font-weight: 750;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.auth-photo-copy h1 {
+  margin: 0.8rem 0 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(2.25rem, 4vw, 3.6rem);
+  font-weight: 400;
+  letter-spacing: -0.055em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.auth-photo-copy h1 span {
+  display: block;
+  color: #e0ebc2;
+}
+
+.auth-photo-copy > p:not(.auth-photo-eyebrow) {
+  max-width: 410px;
+  margin: 0.85rem 0 0;
+  color: rgb(255 255 255 / 82%);
+  font-size: 0.92rem;
+  line-height: 1.7;
+}
+
+.auth-photo-note {
+  display: inline-flex;
+  margin-top: 1.2rem;
+  border: 1px solid rgb(255 255 255 / 24%);
+  border-radius: 99px;
+  background: rgb(255 255 255 / 10%);
+  padding: 0.45rem 0.7rem;
+  color: rgb(255 255 255 / 90%);
+  font-size: 0.7rem;
+}
+
+.auth-content {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-block: 1.5rem;
+}
+
+.auth-intro,
+.auth-form-wrap {
+  width: min(100%, 430px);
+  margin-inline: auto;
+}
+
+.auth-intro .section-title {
+  font-size: clamp(2.1rem, 3vw, 3rem);
+}
+
+.auth-form-wrap {
+  margin-top: 2rem;
+}
+
+.auth-form-wrap > h3 {
+  color: #28372f;
+}
+
 @media (max-width: 640px) {
   .hero-card-wrap {
     min-height: 21rem;
@@ -1569,6 +1898,15 @@ select {
 
   .landing-problem-grid {
     gap: 3rem;
+  }
+
+  .auth-layout {
+    gap: 2rem;
+    grid-template-columns: minmax(0, 1fr) minmax(330px, 0.9fr);
+  }
+
+  .auth-photo-panel {
+    min-height: 540px;
   }
 }
 
@@ -1669,6 +2007,14 @@ select {
     max-width: 520px;
   }
 
+  .landing-home-photo {
+    min-height: 420px;
+  }
+
+  .landing-photo-badge {
+    left: 0.8rem;
+  }
+
   .landing-subpage {
     min-height: 0;
     padding-block: 3.5rem 4rem;
@@ -1710,6 +2056,83 @@ select {
   .landing-principle-list {
     gap: 0.7rem;
     margin-top: 1.7rem;
+  }
+
+  .landing-photo-row {
+    gap: 1rem;
+    grid-template-columns: 1fr;
+    margin-top: 1.6rem;
+  }
+
+  .landing-photo-row > p {
+    max-width: none;
+  }
+
+  .animal-photo-feature {
+    min-height: 240px;
+  }
+
+  .animal-photo-pair {
+    min-height: 235px;
+    margin-top: 1.6rem;
+  }
+
+  .animal-photo-pair-dog {
+    height: 220px;
+  }
+
+  .animal-photo-pair-cat {
+    height: 185px;
+  }
+
+  .animal-photo-pair figcaption {
+    bottom: -0.5rem;
+  }
+
+  .auth-layout {
+    min-height: 0;
+    gap: 1.5rem;
+    grid-template-columns: 1fr;
+    padding-block: 1rem 2.5rem;
+  }
+
+  .auth-photo-panel {
+    min-height: 300px;
+    max-height: 390px;
+  }
+
+  .auth-photo-copy {
+    right: 1.3rem;
+    bottom: 1.3rem;
+    left: 1.3rem;
+  }
+
+  .auth-photo-copy h1 {
+    max-width: 490px;
+    font-size: clamp(2rem, 7vw, 2.8rem);
+  }
+
+  .auth-photo-copy > p:not(.auth-photo-eyebrow) {
+    max-width: 430px;
+    margin-top: 0.55rem;
+    font-size: 0.85rem;
+  }
+
+  .auth-photo-note {
+    margin-top: 0.75rem;
+  }
+
+  .auth-content {
+    padding-block: 0.5rem;
+  }
+
+  .auth-intro,
+  .auth-form-wrap {
+    width: min(100%, 520px);
+  }
+
+  .auth-form-wrap {
+    margin-top: 1.5rem;
   }
 
   .landing-hero-grid {

@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { ArrowRight, HeartHandshake, LockKeyhole, MapPin } from "lucide-react";
 
+import { AnimalPhotoPair } from "@/components/animal-photo";
 import { LandingFooter, LandingHeader } from "@/components/landing-chrome";
 
 export const metadata: Metadata = {
@@ -43,6 +44,8 @@ export default function ProjectPage() {
             de salud que ayuda a mantener la información de una mascota
             organizada y compartirla de forma controlada.
           </p>
+
+          <AnimalPhotoPair />
 
           <div className="landing-principle-list">
             {principles.map(({ icon: Icon, title, description }) => (

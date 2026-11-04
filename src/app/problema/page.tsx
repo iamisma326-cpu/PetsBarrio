@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { ArrowRight, Files, HeartPulse, Search } from "lucide-react";
 
+import { AnimalPhotoFeature } from "@/components/animal-photo";
 import { LandingFooter, LandingHeader } from "@/components/landing-chrome";
 
 export const metadata: Metadata = {
@@ -43,6 +44,20 @@ export default function ProblemPage() {
             conversaciones, compartirla en el momento oportuno se vuelve más
             complicado.
           </p>
+
+          <div className="landing-photo-row landing-photo-row-reverse">
+            <p>
+              En el Perú, el cuidado de perros y gatos suele pasar por distintas
+              familias, barrios y centros veterinarios. Tener sus antecedentes
+              accesibles puede ayudar a compartir mejor el contexto.
+            </p>
+            <AnimalPhotoFeature
+              animal="dog"
+              alt="Perro sentado en un patio, acompañado por su familia"
+              eyebrow="Una historia compartida"
+              caption="Sus datos viajan con quien lo cuida."
+            />
+          </div>
 
           <div className="landing-challenge-grid">
             {challenges.map(({ icon: Icon, title, description }) => (

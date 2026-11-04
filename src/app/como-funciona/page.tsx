@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { ArrowRight, Clock3, PawPrint, QrCode, ShieldCheck } from "lucide-react";
 
+import { AnimalPhotoFeature } from "@/components/animal-photo";
 import { LandingFooter, LandingHeader } from "@/components/landing-chrome";
 
 export const metadata: Metadata = {
@@ -42,6 +43,20 @@ export default function HowItWorksPage() {
             VetBarrio convierte la información que ya tienes en un pasaporte
             digital sencillo de consultar y compartir.
           </p>
+
+          <div className="landing-photo-row">
+            <AnimalPhotoFeature
+              animal="cat"
+              alt="Gato naranja mirando con curiosidad"
+              eyebrow="Información a mano"
+              caption="Más tiempo para enfocarse en su bienestar."
+            />
+            <p>
+              La ficha digital te ayuda a llegar a consulta con sus datos
+              organizados. El profesional veterinario sigue siendo quien evalúa
+              y orienta su cuidado.
+            </p>
+          </div>
 
           <div className="landing-steps landing-subpage-steps">
             {steps.map(({ icon: Icon, title, description }, index) => (

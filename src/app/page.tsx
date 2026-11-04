@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowRight, Clock3, QrCode, ShieldCheck } from "lucide-react";
+import Image from "next/image";
+import { ArrowRight, Clock3, ShieldCheck } from "lucide-react";
 
 import { LandingFooter, LandingHeader } from "@/components/landing-chrome";
 
@@ -37,27 +38,24 @@ export default function Home() {
             </p>
           </div>
 
-          <aside className="landing-home-card" aria-label="Resumen de VetBarrio">
-            <div className="landing-home-card-heading">
-              <span className="landing-home-card-icon">
-                <QrCode size={21} aria-hidden="true" />
-              </span>
-              <span className="landing-home-card-label">PASAPORTE DIGITAL</span>
+          <figure className="landing-home-photo">
+            <Image
+              src="/images/dog-portrait.jpg"
+              alt="Perro con una flor en el hocico, mirando a cámara"
+              width={1400}
+              height={2245}
+              priority
+              sizes="(max-width: 700px) 100vw, 42vw"
+            />
+            <figcaption className="landing-home-photo-caption">
+              <span>Un registro para acompañar cada consulta</span>
+              <strong>Su cuidado, siempre cerca.</strong>
+            </figcaption>
+            <div className="landing-photo-badge">
+              <span><Clock3 size={16} aria-hidden="true" /></span>
+              <span><strong>Acceso temporal</strong><small>Lo controlas tú</small></span>
             </div>
-            <h2>Una ficha clara para cada consulta.</h2>
-            <p>
-              Lo importante de su salud, disponible cuando lo necesitas y bajo
-              tu control.
-            </p>
-            <div className="landing-home-card-rule" />
-            <div className="landing-home-card-points">
-              <span><ShieldCheck size={16} aria-hidden="true" /> Comparte solo lo necesario</span>
-              <span><Clock3 size={16} aria-hidden="true" /> Acceso temporal y revocable</span>
-            </div>
-            <Link href="/problema" className="landing-home-card-link">
-              Por qué lo hicimos <ArrowRight size={15} aria-hidden="true" />
-            </Link>
-          </aside>
+          </figure>
         </div>
       </section>
       <LandingFooter />
