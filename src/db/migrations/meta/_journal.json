@@ -29,6 +29,34 @@
       "when": 1793764339130,
       "tag": "0003_steep_owl",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793765287271,
+      "tag": "0004_wandering_vance_astro",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1793766180000,
+      "tag": "0005_seed_pet_breeds",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793799162830,
+      "tag": "0006_thankful_jean_grey",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1793799235191,
+      "tag": "0007_seed_pet_species_and_breeds",
+      "breakpoints": true
     }
   ]
 }

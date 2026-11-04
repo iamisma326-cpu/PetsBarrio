@@ -5,11 +5,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { db } from "@/db/client";
+import { getPetAgeLabel } from "@/lib/pets/age";
 import {
   pets,
+  petBreeds,
   recordShareAccessEvents,
   recordShareGrantScopes,
   recordShareGrants,
+  species,
   vaccinationRecords,
   vaccineCatalog,
 } from "@/db/schema";
@@ -54,10 +57,18 @@ export default async function SharedPassportPage({
     .select({
       id: pets.id,
       name: pets.name,
-      speciesCode: pets.speciesCode,
+      speciesName: species.name,
+      breedName: petBreeds.name,
       birthDate: pets.birthDate,
+      birthYear: pets.birthYear,
+      weightKg: pets.weightKg,
+      allergies: pets.allergies,
+      medicalConditions: pets.medicalConditions,
+      notes: pets.notes,
     })
     .from(pets)
+    .innerJoin(species, eq(species.code, pets.speciesCode))
+    .leftJoin(petBreeds, eq(petBreeds.code, pets.breedCode))
     .where(eq(pets.id, grant.petId))
     .limit(1);
 
@@ -89,13 +100,38 @@ export default async function SharedPassportPage({
           <h1 className="mt-3 text-3xl font-semibold tracking-tight">{includesProfile ? pet.name : "Pasaporte de mascota"}</h1>
           {includesProfile && (
             <p className="mt-2 text-sm text-muted">
-              {pet.speciesCode === "dog" ? "Perro" : pet.speciesCode === "cat" ? "Gato" : "Otra especie"}
-              {pet.birthDate ? ` · Nacimiento: ${pet.birthDate}` : ""}
+              {pet.speciesName}
+              {` · ${pet.breedName ?? "Raza o tipo sin especificar"}`}
+              {pet.birthDate ? ` · Nacimiento: ${pet.birthDate}` : pet.birthYear ? ` · Nacimiento aprox.: ${pet.birthYear}` : ""}
+              {pet.birthDate || pet.birthYear ? ` · Edad: ${getPetAgeLabel({ birthDate: pet.birthDate, birthYear: pet.birthYear }) ?? "no disponible"}` : ""}
             </p>
           )}
           <div className="mt-5 rounded-xl bg-[#f1f5ee] p-3 text-sm text-[#49644e]">
             Este acceso es temporal y de solo lectura. No se muestran datos fuera de los permisos seleccionados por su tutor.
           </div>
+          {includesProfile && (
+            <section className="mt-7" aria-labelledby="health-heading">
+              <h2 id="health-heading" className="text-lg font-semibold">Ficha de salud</h2>
+              <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div>
+                  <dt className="text-xs font-semibold uppercase tracking-wide text-muted">Peso actual</dt>
+                  <dd className="mt-1 text-sm">{pet.weightKg ? `${Number(pet.weightKg)} kg` : "Sin registrar"}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold uppercase tracking-wide text-muted">Alergias</dt>
+                  <dd className="mt-1 whitespace-pre-line text-sm">{pet.allergies || "Ninguna registrada"}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold uppercase tracking-wide text-muted">Enfermedades o condiciones</dt>
+                  <dd className="mt-1 whitespace-pre-line text-sm">{pet.medicalConditions || "Ninguna registrada"}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold uppercase tracking-wide text-muted">Observaciones</dt>
+                  <dd className="mt-1 whitespace-pre-line text-sm">{pet.notes || "Sin observaciones"}</dd>
+                </div>
+              </dl>
+            </section>
+          )}
           {scopeSet.has("vaccinations") && (
             <section className="mt-7" aria-labelledby="vaccines-heading">
               <h2 id="vaccines-heading" className="text-lg font-semibold">Vacunas</h2>

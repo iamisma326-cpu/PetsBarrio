@@ -1,5 +1,5 @@
 import { and, eq, gt, isNull } from "drizzle-orm";
-import { ArrowLeft, CalendarDays, PawPrint } from "lucide-react";
+import { ArrowLeft, CalendarDays, HeartPulse, PawPrint, Pencil } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
@@ -10,11 +10,14 @@ import { VaccinationForm } from "@/components/vaccination-form";
 import { db } from "@/db/client";
 import {
   pets,
+  petBreeds,
   recordShareGrants,
+  species,
   vaccineCatalog,
   vaccinationRecords,
 } from "@/db/schema";
 import { auth } from "@/lib/auth/server";
+import { getPetAgeLabel } from "@/lib/pets/age";
 
 export const dynamic = "force-dynamic";
 
@@ -26,8 +29,21 @@ export default async function PetPassportPage({
   const { petId } = await params;
 
   const [pet] = await db
-    .select()
+    .select({
+      id: pets.id,
+      name: pets.name,
+      speciesName: species.name,
+      breedName: petBreeds.name,
+      birthDate: pets.birthDate,
+      birthYear: pets.birthYear,
+      weightKg: pets.weightKg,
+      allergies: pets.allergies,
+      medicalConditions: pets.medicalConditions,
+      notes: pets.notes,
+    })
     .from(pets)
+    .innerJoin(species, eq(species.code, pets.speciesCode))
+    .leftJoin(petBreeds, eq(petBreeds.code, pets.breedCode))
     .where(and(eq(pets.id, petId), eq(pets.ownerId, session.user.id), isNull(pets.archivedAt)))
     .limit(1);
 
@@ -73,9 +89,14 @@ export default async function PetPassportPage({
     <main className="min-h-screen">
       <DashboardHeader name={session.user.name || session.user.email} />
       <section className="page-shell max-w-4xl pb-16 pt-6 sm:pt-10">
-        <Link className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-green hover:underline" href="/dashboard">
-          <ArrowLeft size={16} aria-hidden="true" /> Mis mascotas
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-green hover:underline" href="/dashboard">
+            <ArrowLeft size={16} aria-hidden="true" /> Mis mascotas
+          </Link>
+          <Link className="button button-secondary" href={`/dashboard/pets/${pet.id}/edit`}>
+            <Pencil size={15} aria-hidden="true" /> Editar ficha
+          </Link>
+        </div>
 
         <div className="surface-card mt-4 flex flex-col gap-4 sm:flex-row sm:items-center">
           <span className="pet-avatar !h-16 !w-16" aria-hidden="true">{pet.name.slice(0, 1).toUpperCase()}</span>
@@ -83,12 +104,37 @@ export default async function PetPassportPage({
             <p className="eyebrow"><PawPrint size={13} aria-hidden="true" /> Pasaporte digital</p>
             <h1 className="mt-1 truncate text-3xl font-semibold tracking-tight">{pet.name}</h1>
             <p className="mt-1 text-sm text-muted">
-              {pet.speciesCode === "dog" ? "Perro" : pet.speciesCode === "cat" ? "Gato" : "Otra especie"}
-              {pet.birthDate ? ` · Nació el ${pet.birthDate}` : ""}
+              {pet.speciesName}
+              {` · ${pet.breedName ?? "Raza o tipo sin especificar"}`}
+              {pet.birthDate ? ` · Nació el ${pet.birthDate}` : pet.birthYear ? ` · Nació aprox. en ${pet.birthYear}` : ""}
+              {pet.birthDate || pet.birthYear ? ` · Edad: ${getPetAgeLabel({ birthDate: pet.birthDate, birthYear: pet.birthYear }) ?? "no disponible"}` : ""}
             </p>
           </div>
           <span className="status-pill self-start sm:self-center">Bajo tu control</span>
         </div>
+
+        <section className="surface-card mt-5" aria-labelledby="health-title">
+          <p className="eyebrow"><HeartPulse size={13} aria-hidden="true" /> Datos clínicos</p>
+          <h2 id="health-title" className="mt-1 text-xl font-semibold">Ficha de salud</h2>
+          <dl className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+              <dt className="text-xs font-semibold uppercase tracking-wide text-muted">Peso actual</dt>
+              <dd className="mt-1 text-sm">{pet.weightKg ? `${Number(pet.weightKg)} kg` : "Sin registrar"}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-semibold uppercase tracking-wide text-muted">Alergias</dt>
+              <dd className="mt-1 whitespace-pre-line text-sm">{pet.allergies || "Ninguna registrada"}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-semibold uppercase tracking-wide text-muted">Enfermedades o condiciones</dt>
+              <dd className="mt-1 whitespace-pre-line text-sm">{pet.medicalConditions || "Ninguna registrada"}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-semibold uppercase tracking-wide text-muted">Observaciones</dt>
+              <dd className="mt-1 whitespace-pre-line text-sm">{pet.notes || "Sin observaciones"}</dd>
+            </div>
+          </dl>
+        </section>
 
         <div className="mt-5 grid gap-5 lg:grid-cols-[1.1fr_.9fr]">
           <section className="surface-card" aria-labelledby="vaccines-title">

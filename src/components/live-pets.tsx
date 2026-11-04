@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useCallback, useState } from "react";
 
 import type { LivePet } from "@/lib/realtime/pets";
+import { getPetAgeLabel } from "@/lib/pets/age";
 
 function PetRows({
   sealedQuery,
@@ -45,7 +46,13 @@ function PetRows({
               <span className="min-w-0">
                 <span className="block truncate font-semibold">{pet.name}</span>
                 <span className="mt-1 block text-sm text-muted">
-                  {pet.species_code === "dog" ? "Perro" : pet.species_code === "cat" ? "Gato" : "Otra especie"}
+                  {pet.species_name}
+                </span>
+                <span className="mt-1 block truncate text-xs text-muted">
+                  {pet.breed_name ?? "Raza o tipo sin especificar"}
+                  {getPetAgeLabel({ birthDate: pet.birth_date, birthYear: pet.birth_year })
+                    ? ` · ${getPetAgeLabel({ birthDate: pet.birth_date, birthYear: pet.birth_year })}`
+                    : ""}
                 </span>
               </span>
             </div>

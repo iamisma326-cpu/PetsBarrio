@@ -3,7 +3,10 @@ import {
   boolean,
   check,
   date,
+  foreignKey,
+  integer,
   index,
+  numeric,
   pgTable,
   primaryKey,
   text,
@@ -112,6 +115,21 @@ export const species = pgTable("species", {
   name: varchar("name", { length: 80 }).notNull().unique(),
 });
 
+export const petBreeds = pgTable(
+  "pet_breeds",
+  {
+    code: varchar("code", { length: 48 }).primaryKey(),
+    speciesCode: varchar("species_code", { length: 24 })
+      .notNull()
+      .references(() => species.code, { onDelete: "restrict" }),
+    name: varchar("name", { length: 100 }).notNull(),
+  },
+  (table) => [
+    unique("pet_breeds_code_species_unique").on(table.code, table.speciesCode),
+    unique("pet_breeds_species_name_unique").on(table.speciesCode, table.name),
+  ],
+);
+
 export const vaccineCatalog = pgTable("vaccine_catalog", {
   code: varchar("code", { length: 48 }).primaryKey(),
   name: varchar("name", { length: 120 }).notNull().unique(),
@@ -128,12 +146,34 @@ export const pets = pgTable(
     speciesCode: varchar("species_code", { length: 24 })
       .notNull()
       .references(() => species.code),
+    breedCode: varchar("breed_code", { length: 48 }),
     birthDate: date("birth_date", { mode: "string" }),
+    birthYear: integer("birth_year"),
+    weightKg: numeric("weight_kg", { precision: 5, scale: 2 }),
+    allergies: varchar("allergies", { length: 500 }),
+    medicalConditions: varchar("medical_conditions", { length: 500 }),
+    notes: varchar("notes", { length: 500 }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("pets_owner_created_idx").on(table.ownerId, table.createdAt)],
+  (table) => [
+    index("pets_owner_created_idx").on(table.ownerId, table.createdAt),
+    foreignKey({
+      name: "pets_breed_species_fk",
+      columns: [table.breedCode, table.speciesCode],
+      foreignColumns: [petBreeds.code, petBreeds.speciesCode],
+    }),
+    check("pets_birth_details_exclusive", sql`${table.birthDate} IS NULL OR ${table.birthYear} IS NULL`),
+    check("pets_birth_year_valid", sql`${table.birthYear} IS NULL OR ${table.birthYear} BETWEEN 1900 AND 2100`),
+    check("pets_weight_kg_valid", sql`${table.weightKg} IS NULL OR (${table.weightKg} > 0 AND ${table.weightKg} <= 200)`),
+    check("pets_allergies_not_blank", sql`${table.allergies} IS NULL OR char_length(btrim(${table.allergies})) > 0`),
+    check(
+      "pets_medical_conditions_not_blank",
+      sql`${table.medicalConditions} IS NULL OR char_length(btrim(${table.medicalConditions})) > 0`,
+    ),
+    check("pets_notes_not_blank", sql`${table.notes} IS NULL OR char_length(btrim(${table.notes})) > 0`),
+  ],
 );
 
 export const vaccinationRecords = pgTable(

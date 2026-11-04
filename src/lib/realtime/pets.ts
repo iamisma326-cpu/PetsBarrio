@@ -8,6 +8,10 @@ export type LivePet = {
   id: string;
   name: string;
   species_code: string;
+  species_name: string;
+  breed_name: string | null;
+  birth_date: string | null;
+  birth_year: number | null;
   created_at: string;
 };
 
@@ -22,10 +26,15 @@ const databaseName = decodeURIComponent(new URL(databaseUrl).pathname.slice(1));
 const realtime = createRealtime({ secret: realtimeSecret, db: databaseName });
 
 const petsSql = `
-  SELECT id::text AS id, name, species_code, created_at::text AS created_at
+  SELECT pets.id::text AS id, pets.name, pets.species_code,
+         species.name AS species_name,
+         pet_breeds.name AS breed_name, pets.birth_date::text AS birth_date,
+         pets.birth_year, pets.created_at::text AS created_at
   FROM pets
-  WHERE owner_id = $1 AND archived_at IS NULL
-  ORDER BY created_at DESC
+  INNER JOIN species ON species.code = pets.species_code
+  LEFT JOIN pet_breeds ON pet_breeds.code = pets.breed_code
+  WHERE pets.owner_id = $1 AND pets.archived_at IS NULL
+  ORDER BY pets.created_at DESC
   LIMIT 100
 `;
 
