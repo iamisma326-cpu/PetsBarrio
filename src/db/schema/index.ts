@@ -8,6 +8,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -24,6 +25,85 @@ export const userProfiles = pgTable(
   (table) => [
     check("user_profiles_given_names_not_empty", sql`char_length(btrim(${table.givenNames})) > 0`),
     check("user_profiles_surnames_not_empty", sql`char_length(btrim(${table.surnames})) > 0`),
+  ],
+);
+
+export const lostFoundReports = pgTable(
+  "lost_found_reports",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    reporterUserId: text("reporter_user_id").notNull(),
+    reportType: varchar("report_type", { length: 8 }).notNull(),
+    speciesCode: varchar("species_code", { length: 24 })
+      .notNull()
+      .references(() => species.code, { onDelete: "restrict" }),
+    petName: varchar("pet_name", { length: 80 }),
+    description: varchar("description", { length: 1000 }).notNull(),
+    region: varchar("region", { length: 100 }).notNull(),
+    district: varchar("district", { length: 100 }).notNull(),
+    lastSeenOn: date("last_seen_on", { mode: "string" }).notNull(),
+    status: varchar("status", { length: 12 }).notNull().default("active"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("lost_found_reports_active_created_idx").on(table.status, table.createdAt),
+    index("lost_found_reports_type_species_idx").on(table.reportType, table.speciesCode, table.status),
+    check("lost_found_report_type_valid", sql`${table.reportType} IN ('lost', 'found')`),
+    check("lost_found_report_status_valid", sql`${table.status} IN ('active', 'resolved')`),
+    check("lost_found_report_description_not_empty", sql`char_length(btrim(${table.description})) > 0`),
+    check("lost_found_report_region_not_empty", sql`char_length(btrim(${table.region})) > 0`),
+    check("lost_found_report_district_not_empty", sql`char_length(btrim(${table.district})) > 0`),
+  ],
+);
+
+export const lostFoundReportPhotos = pgTable(
+  "lost_found_report_photos",
+  {
+    reportId: uuid("report_id")
+      .primaryKey()
+      .references(() => lostFoundReports.id, { onDelete: "cascade" }),
+    objectKey: varchar("object_key", { length: 300 }).notNull().unique(),
+    contentType: varchar("content_type", { length: 40 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+);
+
+export const lostFoundConversations = pgTable(
+  "lost_found_conversations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    reportId: uuid("report_id")
+      .notNull()
+      .references(() => lostFoundReports.id, { onDelete: "cascade" }),
+    requesterUserId: text("requester_user_id").notNull(),
+    ownerUserId: text("owner_user_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("lost_found_conversations_owner_updated_idx").on(table.ownerUserId, table.updatedAt),
+    index("lost_found_conversations_requester_updated_idx").on(table.requesterUserId, table.updatedAt),
+    check("lost_found_conversation_distinct_users", sql`${table.requesterUserId} <> ${table.ownerUserId}`),
+    unique("lost_found_conversation_report_requester_unique").on(table.reportId, table.requesterUserId),
+  ],
+);
+
+export const lostFoundMessages = pgTable(
+  "lost_found_messages",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => lostFoundConversations.id, { onDelete: "cascade" }),
+    senderUserId: text("sender_user_id").notNull(),
+    body: varchar("body", { length: 1000 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("lost_found_messages_conversation_created_idx").on(table.conversationId, table.createdAt),
+    check("lost_found_message_body_not_empty", sql`char_length(btrim(${table.body})) > 0`),
   ],
 );
 

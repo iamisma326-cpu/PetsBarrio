@@ -6,6 +6,7 @@ const pages = [
   { href: "/como-funciona", label: "Cómo funciona" },
   { href: "/problema", label: "El problema" },
   { href: "/proyecto", label: "El proyecto" },
+  { href: "/mascotas-perdidas", label: "Mascotas perdidas" },
 ];
 
 export function LandingHeader() {
