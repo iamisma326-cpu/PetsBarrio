@@ -157,7 +157,7 @@ export function AuthForm({ mode }: Props) {
           {pending ? "Guardando…" : "Reintentar guardar nombres y apellidos"}
         </button>
       )}
-      <button className="button button-primary min-h-12 w-full justify-center" disabled={pending}>
+      <button type="submit" className="button button-primary min-h-12 w-full justify-center" disabled={pending}>
         {pending ? "Procesando…" : isSignUp ? "Crear cuenta" : "Iniciar sesión"}
       </button>
       <p className="text-center text-sm text-muted">

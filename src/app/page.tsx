@@ -1,251 +1,377 @@
 import Link from "next/link";
 import Image from "next/image";
 import {
-  ArrowDown,
   ArrowRight,
-  CalendarDays,
-  Check,
+  CalendarCheck,
+  Clock,
   FileHeart,
   Heart,
-  HeartPulse,
-  LockKeyhole,
+  Mail,
   MapPin,
   QrCode,
+  Search,
   ShieldCheck,
   Sparkles,
+  Syringe,
 } from "lucide-react";
 
-import { AnimalPhotoFeature } from "@/components/animal-photo";
-import { LandingFooter, LandingHeader } from "@/components/landing-chrome";
+import { LandingContactForm } from "@/components/landing-contact-form";
+import { LandingFooter } from "@/components/landing-chrome";
+import { LandingNav } from "@/components/landing-nav";
+import { LandingSplash } from "@/components/landing-splash";
+import { LandingStats } from "@/components/landing-stats";
 import { ScrollReveal } from "@/components/scroll-reveal";
 
-const benefits = [
+const services = [
   {
     icon: FileHeart,
-    title: "Su historia, en un solo lugar",
+    title: "Pasaporte digital",
     description:
-      "Reúne su perfil, vacunas y cuidados para tenerlos a mano cuando los necesites.",
-    label: "Pasaporte digital",
+      "Reúne el perfil, las vacunas y los cuidados de tu mascota en un solo lugar, siempre a tu alcance.",
+  },
+  {
+    icon: Syringe,
+    title: "Vacunas al día",
+    description:
+      "Registra cada dosis con su fecha y nunca olvides cuándo toca el próximo refuerzo.",
   },
   {
     icon: QrCode,
-    title: "Lista para compartir",
+    title: "QR temporal",
     description:
-      "Genera un QR y un enlace temporal para compartir información durante una consulta.",
-    label: "QR temporal",
+      "Genera un código y un enlace temporal para compartir su información durante una consulta.",
   },
   {
     icon: ShieldCheck,
-    title: "Tú tienes el control",
+    title: "Privacidad primero",
     description:
-      "Decide qué mostrar, por cuánto tiempo y revoca el acceso cuando quieras.",
-    label: "Privacidad primero",
+      "Tú decides qué mostrar, por cuánto tiempo y puedes revocar el acceso cuando quieras.",
+  },
+  {
+    icon: Search,
+    title: "Mascotas perdidas",
+    description:
+      "Publica y difunde reportes para ayudar a que cada mascota perdida vuelva a casa.",
+    emergency: true,
+  },
+  {
+    icon: CalendarCheck,
+    title: "Lista para la consulta",
+    description:
+      "Llega a la veterinaria con la información ordenada desde tu celular, sin papeles perdidos.",
   },
 ];
 
-const steps = [
-  {
-    number: "01",
-    title: "Crea su perfil",
-    description: "Registra los datos básicos de tu perro o gato.",
-    icon: Heart,
-  },
-  {
-    number: "02",
-    title: "Organiza sus cuidados",
-    description: "Añade vacunas e información importante para su atención.",
-    icon: CalendarDays,
-  },
-  {
-    number: "03",
-    title: "Comparte con permiso",
-    description: "Activa un QR temporal cuando necesites compartirlo.",
-    icon: QrCode,
-  },
+const features = [
+  "Gratuito y pensado para el barrio",
+  "Funciona desde cualquier celular",
+  "Comparte solo lo que hace falta",
+  "Hecho por estudiantes peruanos",
+];
+
+const stats = [
+  { value: 200, label: "Mascotas con pasaporte" },
+  { value: 500, label: "Vacunas registradas" },
+  { value: 3, label: "Pasos para empezar" },
 ];
 
 export default function Home() {
   return (
-    <main className="landing landing-home">
-      <LandingHeader />
-      <section className="landing-home-hero" aria-labelledby="home-title">
-        <div className="landing-hero-shape landing-hero-shape-one" aria-hidden="true" />
-        <div className="landing-hero-shape landing-hero-shape-two" aria-hidden="true" />
-        <div className="landing-shell landing-home-grid">
-          <div className="landing-home-copy">
-            <p className="landing-kicker reveal-on-scroll">
-              <span className="landing-kicker-pin"><MapPin size={13} aria-hidden="true" /></span>
-              Una idea peruana para cuidar mejor
-            </p>
-            <h1 className="reveal-on-scroll reveal-delay-1" id="home-title">
-              Su historia de salud,
-              <span> siempre a tu alcance.</span>
+    <main className="ph-root">
+      <LandingSplash />
+      <LandingNav />
+
+      {/* ==================== HERO ==================== */}
+      <section className="ph-hero" id="inicio">
+        <div className="ph-hero-shape ph-shape-1" aria-hidden="true" />
+        <div className="ph-hero-shape ph-shape-2" aria-hidden="true" />
+        <div className="ph-hero-shape ph-shape-3" aria-hidden="true" />
+        <div className="ph-container ph-hero-container">
+          <div className="ph-hero-content">
+            <span className="ph-hero-badge reveal-on-scroll">
+              <Heart size={15} fill="currentColor" aria-hidden="true" /> Un proyecto peruano para cuidar mejor
+            </span>
+            <h1 className="ph-hero-title reveal-on-scroll reveal-delay-1">
+              Tu mascota merece su historia de salud <span className="ph-text-gradient">siempre a mano</span>
             </h1>
-            <p className="landing-lede reveal-on-scroll reveal-delay-2">
-              Vacunas, cuidados y datos importantes reunidos en un pasaporte
-              digital para tu mascota. Compártelo con su veterinaria solo
-              cuando tú lo decidas.
+            <p className="ph-hero-description reveal-on-scroll reveal-delay-2">
+              VetBarrio reúne vacunas, cuidados y datos importantes en un
+              pasaporte digital para tu mascota. Compártelo con su veterinaria
+              solo cuando tú lo decidas.
             </p>
-            <div className="landing-hero-actions reveal-on-scroll reveal-delay-3">
-              <Link href="/auth/sign-up" className="landing-button-primary">
+            <div className="ph-hero-buttons reveal-on-scroll reveal-delay-2">
+              <Link href="/auth/sign-up" className="ph-btn ph-btn-primary ph-btn-lg">
                 Crear pasaporte gratis <ArrowRight size={17} aria-hidden="true" />
               </Link>
-              <Link href="/como-funciona" className="landing-button-light">
-                Descubre cómo funciona
+              <Link href="/como-funciona" className="ph-btn ph-btn-outline ph-btn-lg">
+                Cómo funciona
               </Link>
             </div>
-            <div className="landing-home-trust reveal-on-scroll reveal-delay-3">
-              <span className="landing-home-trust-icon"><LockKeyhole size={15} aria-hidden="true" /></span>
-              <p><strong>Tu información, bajo tu control.</strong><br />Tú eliges qué compartir y cuándo.</p>
+            <p className="ph-hero-vet-link reveal-on-scroll reveal-delay-3">
+              ¿Trabajas en una veterinaria?{" "}
+              <Link href="/auth/sign-in" className="ph-hero-vet-anchor">
+                Entra al panel de clínica <ArrowRight size={13} aria-hidden="true" />
+              </Link>
+              {" · "}
+              <Link href="/demo" className="ph-hero-vet-anchor">
+                Probar el demo
+              </Link>
+            </p>
+            <div className="reveal-on-scroll reveal-delay-3">
+              <LandingStats items={stats} />
             </div>
           </div>
-
-          <div className="landing-home-visual reveal-on-scroll reveal-delay-2">
-            <div className="landing-home-photo-frame">
-              <Image
-                src="/images/dog-portrait.jpg"
-                alt="Perro con una flor en el hocico, mirando a cámara"
-                width={1400}
-                height={2245}
-                priority
-                sizes="(max-width: 700px) 86vw, 42vw"
-              />
-              <div className="landing-home-photo-shade" />
-              <div className="landing-home-photo-caption">
-                <span>Una nueva forma de acompañar su cuidado</span>
-                <strong>Siempre cerca, en cada consulta.</strong>
+          <div className="ph-hero-image reveal-on-scroll reveal-delay-2">
+            <div className="ph-hero-image-wrapper">
+              <div className="ph-hero-image-bg" aria-hidden="true" />
+              <div className="ph-hero-pets">
+                <div className="ph-pet-circle ph-pet-1">
+                  <Image
+                    src="/images/dog-portrait.jpg"
+                    alt="Perro mirando a cámara"
+                    width={300}
+                    height={300}
+                    priority
+                  />
+                </div>
+                <div className="ph-pet-circle ph-pet-2">
+                  <Image
+                    src="/images/cat-portrait.jpg"
+                    alt="Gato atento mirando a cámara"
+                    width={300}
+                    height={300}
+                  />
+                </div>
+                <div className="ph-pet-circle ph-pet-3">
+                  <Image
+                    src="/images/dog-pug-hoodie.jpg"
+                    alt="Pug con buzo"
+                    width={300}
+                    height={300}
+                  />
+                </div>
+              </div>
+              <div className="ph-float-elements" aria-hidden="true">
+                <div className="ph-float-element ph-float-paw">
+                  <Heart size={20} fill="currentColor" />
+                </div>
+                <div className="ph-float-element ph-float-star">
+                  <Sparkles size={20} />
+                </div>
               </div>
             </div>
-            <div className="landing-home-float-card landing-home-float-top">
-              <span className="landing-float-icon"><QrCode size={19} aria-hidden="true" /></span>
-              <span><strong>Comparte con confianza</strong><small>Acceso temporal y seguro</small></span>
-            </div>
-            <div className="landing-home-float-card landing-home-float-bottom">
-              <span className="landing-float-check"><Check size={16} aria-hidden="true" /></span>
-              <span><strong>Listo para su visita</strong><small>Su información, organizada</small></span>
-            </div>
-            <Sparkles className="landing-home-sparkle" size={27} aria-hidden="true" />
           </div>
         </div>
-        <a className="landing-home-scroll" href="#beneficios" aria-label="Desliza para conocer VetBarrio">
-          <span>Conoce VetBarrio</span><ArrowDown size={16} aria-hidden="true" />
-        </a>
-        <div className="landing-home-wave" aria-hidden="true">
-          <svg viewBox="0 0 1440 100" preserveAspectRatio="none">
-            <path d="M0,54 C280,110 560,10 820,43 C1080,76 1230,104 1440,38 L1440,100 L0,100 Z" />
+        <div className="ph-hero-wave" aria-hidden="true">
+          <svg viewBox="0 0 1440 120" preserveAspectRatio="none">
+            <path d="M0,64 C480,150 960,-20 1440,64 L1440,120 L0,120 Z" fill="currentColor" />
           </svg>
         </div>
       </section>
 
-      <section className="landing-home-overview" id="beneficios">
-        <div className="landing-shell">
-          <div className="landing-home-section-heading reveal-on-scroll">
-            <div>
-              <p className="landing-section-kicker"><span className="landing-heading-mark"><HeartPulse size={15} aria-hidden="true" /></span> Cuidado que se organiza</p>
-              <h2>Menos datos dispersos.<br /><span>Más contexto para su cuidado.</span></h2>
-            </div>
-            <p>
-              Cuando llega el momento de una consulta, tener a mano su
-              información ayuda a empezar por lo importante.
+      {/* ==================== SERVICIOS ==================== */}
+      <section className="ph-section ph-services" id="servicios">
+        <div className="ph-container">
+          <div className="ph-section-header reveal-on-scroll">
+            <span className="ph-section-badge">Qué hace VetBarrio</span>
+            <h2 className="ph-section-title">Todo lo de tu mascota, organizado</h2>
+            <p className="ph-section-description">
+              Herramientas simples para que su información de salud esté
+              completa, ordenada y lista cuando la necesites.
             </p>
           </div>
 
-          <div className="landing-home-benefits">
-            {benefits.map(({ icon: Icon, title, description, label }, index) => (
+          <div className="ph-services-grid">
+            {services.map(({ icon: Icon, title, description, emergency }, index) => (
               <article
-                className={`landing-home-benefit reveal-on-scroll reveal-delay-${index + 1}`}
+                className="ph-service-card reveal-on-scroll"
+                style={{ ["--delay" as string]: `${index * 0.1}s` }}
                 key={title}
               >
-                <div className="landing-home-benefit-top">
-                  <span className="landing-home-benefit-icon"><Icon size={22} aria-hidden="true" /></span>
-                  <span className="landing-home-benefit-label">{label}</span>
+                <div className={`ph-service-icon${emergency ? " ph-emergency" : ""}`}>
+                  <Icon size={32} aria-hidden="true" />
                 </div>
-                <h3>{title}</h3>
-                <p>{description}</p>
-                <span className="landing-home-benefit-arrow" aria-hidden="true"><ArrowRight size={17} /></span>
+                <h3 className="ph-service-title">{title}</h3>
+                <p className="ph-service-description">{description}</p>
+                <Link href="/como-funciona" className="ph-service-link">
+                  Más información <ArrowRight size={16} aria-hidden="true" />
+                </Link>
               </article>
             ))}
           </div>
-          <p className="landing-home-note reveal-on-scroll">
-            <ShieldCheck size={16} aria-hidden="true" />
-            VetBarrio organiza la información; no reemplaza el diagnóstico ni la atención de profesionales veterinarios.
-          </p>
         </div>
       </section>
 
-      <section className="landing-home-story">
-        <div className="landing-shell landing-home-story-grid">
-          <div className="landing-home-story-photo reveal-on-scroll">
-            <AnimalPhotoFeature
-              animal="together"
-              alt="Dos perros paseando juntos por un camino"
-              eyebrow="En cada etapa"
-              caption="Su historia de cuidado va con ustedes."
-            />
-            <span className="landing-story-stamp"><Heart size={16} fill="currentColor" aria-hidden="true" /> Hecho para acompañarlos</span>
-          </div>
-          <div className="landing-home-story-copy reveal-on-scroll reveal-delay-1">
-            <p className="landing-section-kicker"><span className="landing-heading-mark"><Sparkles size={15} aria-hidden="true" /></span> Para la vida real</p>
-            <h2>Si cambia de veterinaria, su información va contigo.</h2>
-            <p>
-              Una mudanza, un viaje o una consulta inesperada pueden hacer
-              difícil encontrar vacunas y antecedentes. VetBarrio te ayuda a
-              llegar con la información ordenada, desde tu celular.
-            </p>
-            <div className="landing-home-story-points">
-              <span><Check size={16} aria-hidden="true" /> Acceso desde cualquier dispositivo</span>
-              <span><Check size={16} aria-hidden="true" /> Comparte solo lo que hace falta</span>
+      {/* ==================== NOSOTROS ==================== */}
+      <section className="ph-section ph-about" id="nosotros">
+        <div className="ph-about-shape ph-about-shape-1" aria-hidden="true" />
+        <div className="ph-about-shape ph-about-shape-2" aria-hidden="true" />
+        <div className="ph-container">
+          <div className="ph-about-grid">
+            <div className="ph-about-image-wrapper reveal-on-scroll">
+              <Image
+                src="/images/dogs-together.jpg"
+                alt="Dos perros juntos en el parque"
+                width={700}
+                height={468}
+                className="ph-about-photo"
+              />
+              <div className="ph-about-badge ph-about-badge-1">
+                <ShieldCheck size={24} aria-hidden="true" />
+                <span>Privacidad primero</span>
+              </div>
+              <div className="ph-about-badge ph-about-badge-2">
+                <Heart size={24} fill="currentColor" aria-hidden="true" />
+                <span>+200 mascotas</span>
+              </div>
             </div>
-            <Link href="/problema" className="landing-inline-cta">
-              Conoce el problema que resolvemos <ArrowRight size={16} aria-hidden="true" />
-            </Link>
+
+            <div className="ph-about-content">
+              <span className="ph-section-badge reveal-on-scroll">Sobre nosotros</span>
+              <h2 className="ph-section-title reveal-on-scroll reveal-delay-1">
+                Pasión por el bienestar de tu mascota
+              </h2>
+              <p className="ph-about-text reveal-on-scroll reveal-delay-1">
+                En <strong>VetBarrio</strong> creemos que la información de salud
+                de tu mascota no debería estar dispersa en papeles, chats y
+                recuerdos. Somos un proyecto universitario peruano que busca
+                que cada familia tenga el historial de su compañero ordenado y
+                siempre disponible.
+              </p>
+              <p className="ph-about-text reveal-on-scroll reveal-delay-2">
+                Desde tu celular creas su pasaporte digital, registras sus
+                vacunas y compartes lo necesario con su veterinaria mediante un
+                QR temporal. Simple, gratuito y bajo tu control.
+              </p>
+
+              <div className="ph-about-features reveal-on-scroll reveal-delay-2">
+                {features.map((feature) => (
+                  <div className="ph-feature-item" key={feature}>
+                    <ShieldCheck size={20} aria-hidden="true" />
+                    <span>{feature}</span>
+                  </div>
+                ))}
+              </div>
+
+              <Link href="/proyecto" className="ph-btn ph-btn-primary reveal-on-scroll reveal-delay-3">
+                Conoce el proyecto <ArrowRight size={17} aria-hidden="true" />
+              </Link>
+            </div>
           </div>
         </div>
       </section>
 
-      <section className="landing-home-steps">
-        <div className="landing-shell">
-          <div className="landing-home-steps-heading reveal-on-scroll">
-            <p className="landing-section-kicker"><span className="landing-heading-mark"><QrCode size={15} aria-hidden="true" /></span> Así de sencillo</p>
-            <h2>De su perfil a la consulta,<br /><span>en tres pasos.</span></h2>
+      {/* ==================== MASCOTAS PERDIDAS ==================== */}
+      <section className="ph-section ph-perdidas">
+        <div className="ph-container">
+          <div className="ph-section-header reveal-on-scroll">
+            <span className="ph-section-badge">
+              <Search size={14} aria-hidden="true" /> Ayúdanos a encontrarlos
+            </span>
+            <h2 className="ph-section-title">Mascotas perdidas</h2>
+            <p className="ph-section-description">
+              Si reconoces alguna de estas mascotas, contacta a su familia.
+              ¡Cada reencuentro cuenta!
+            </p>
           </div>
-          <div className="landing-home-steps-grid">
-            {steps.map(({ number, title, description, icon: Icon }, index) => (
-              <article className={`landing-home-step reveal-on-scroll reveal-delay-${index + 1}`} key={number}>
-                <div className="landing-home-step-top">
-                  <span className="landing-home-step-icon"><Icon size={21} aria-hidden="true" /></span>
-                  <span className="landing-home-step-number">{number}</span>
+
+          <div className="ph-perdidas-card reveal-on-scroll">
+            <div className="ph-perdidas-photo">
+              <Image
+                src="/images/cat-community.jpg"
+                alt="Gato curioseando en el barrio"
+                width={1000}
+                height={688}
+                sizes="(max-width: 900px) 100vw, 40vw"
+              />
+            </div>
+            <div className="ph-perdidas-body">
+              <h3>¿Viste a alguna de ellas?</h3>
+              <p>
+                En el tablero comunitario puedes ver los reportes activos de
+                mascotas perdidas y encontradas cerca de ti, o publicar el tuyo
+                en un minuto para que el barrio te ayude a buscarla.
+              </p>
+              <Link href="/mascotas-perdidas" className="ph-btn ph-btn-primary">
+                Ver el tablero <ArrowRight size={17} aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ==================== CONTACTO ==================== */}
+      <section className="ph-section ph-contact" id="contacto">
+        <div className="ph-container">
+          <div className="ph-section-header reveal-on-scroll">
+            <span className="ph-section-badge">Contacto</span>
+            <h2 className="ph-section-title">¿Tienes alguna pregunta?</h2>
+            <p className="ph-section-description">
+              Escríbenos y cuéntanos cómo podemos ayudarte con el pasaporte de
+              tu mascota.
+            </p>
+          </div>
+
+          <div className="ph-contact-grid">
+            <div className="ph-contact-info reveal-on-scroll">
+              <div className="ph-contact-card">
+                <div className="ph-contact-icon"><MapPin size={24} aria-hidden="true" /></div>
+                <div className="ph-contact-details">
+                  <h4>Ubicación</h4>
+                  <p>Lima, Perú</p>
                 </div>
-                <h3>{title}</h3>
-                <p>{description}</p>
-              </article>
-            ))}
+              </div>
+              <div className="ph-contact-card">
+                <div className="ph-contact-icon"><Mail size={24} aria-hidden="true" /></div>
+                <div className="ph-contact-details">
+                  <h4>Email</h4>
+                  <p>hola@vetbarrio.pe</p>
+                </div>
+              </div>
+              <div className="ph-contact-card">
+                <div className="ph-contact-icon"><Clock size={24} aria-hidden="true" /></div>
+                <div className="ph-contact-details">
+                  <h4>Horario de respuesta</h4>
+                  <p>Lun - Sáb: 8:00 - 20:00</p>
+                </div>
+              </div>
+              <div className="ph-contact-social">
+                <h4>Síguenos</h4>
+                <div className="ph-social-links">
+                  <a href="#" className="ph-social-link" aria-label="Facebook">
+                    <Heart size={18} aria-hidden="true" />
+                  </a>
+                  <a href="#" className="ph-social-link" aria-label="Instagram">
+                    <Sparkles size={18} aria-hidden="true" />
+                  </a>
+                  <a href="#" className="ph-social-link" aria-label="Comunidad">
+                    <QrCode size={18} aria-hidden="true" />
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            <div className="ph-contact-form-wrapper reveal-on-scroll reveal-delay-1">
+              <LandingContactForm />
+            </div>
           </div>
-          <div className="landing-home-steps-link reveal-on-scroll">
-            <Link href="/como-funciona" className="landing-inline-cta">
-              Ver cómo funciona en detalle <ArrowRight size={16} aria-hidden="true" />
-            </Link>
+
+          <div className="ph-contact-map reveal-on-scroll">
+            <iframe
+              src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3901.980720582058!2d-77.0428137!3d-12.0560437!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x9105c8b5d35b1111%3A0x1234567890abcdef!2sLima%2C%20Per%C3%BA!5e0!3m2!1ses!2spe!4v1701234567890"
+              height="400"
+              title="Mapa de Lima, Perú"
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+              allowFullScreen
+            />
           </div>
         </div>
       </section>
 
-      <section className="landing-home-final">
-        <div className="landing-home-final-orbit landing-home-final-orbit-one" aria-hidden="true" />
-        <div className="landing-home-final-orbit landing-home-final-orbit-two" aria-hidden="true" />
-        <div className="landing-shell landing-home-final-inner reveal-on-scroll">
-          <span className="landing-home-final-icon"><HeartPulse size={23} aria-hidden="true" /></span>
-          <p className="landing-section-kicker">Un proyecto universitario peruano</p>
-          <h2>Su cuidado merece estar<br /><span>siempre a mano.</span></h2>
-          <p>Empieza hoy el pasaporte digital de tu compañero.</p>
-          <Link href="/auth/sign-up" className="landing-button-primary">
-            Crear pasaporte gratis <ArrowRight size={17} aria-hidden="true" />
-          </Link>
-          <Link href="/proyecto" className="landing-home-project-link">
-            Conoce el proyecto y su propósito
-          </Link>
-        </div>
-      </section>
+      {/* ==================== FOOTER ==================== */}
       <LandingFooter />
+
       <ScrollReveal />
     </main>
   );

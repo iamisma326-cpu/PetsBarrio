@@ -71,6 +71,13 @@
       "when": 1793800138617,
       "tag": "0009_backfill_pet_photo_primary",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1794520356956,
+      "tag": "0010_clinic_module",
+      "breakpoints": true
     }
   ]
 }

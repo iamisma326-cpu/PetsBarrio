@@ -6,12 +6,15 @@ import { PetForm } from "@/components/pet-form";
 import { db } from "@/db/client";
 import { petBreeds, species } from "@/db/schema";
 import { auth } from "@/lib/auth/server";
+import { listUserClinics } from "@/lib/clinic/access";
 
 export const dynamic = "force-dynamic";
 
 export default async function NewPetPage() {
   const { data: session } = await auth.getSession();
   if (!session?.user) redirect("/auth/sign-in");
+
+  const userClinics = await listUserClinics(session.user.id);
 
   const [speciesOptions, breeds] = await Promise.all([
     db
@@ -26,7 +29,10 @@ export default async function NewPetPage() {
 
   return (
     <main className="min-h-screen">
-      <DashboardHeader name={session.user.name || session.user.email} />
+      <DashboardHeader
+        name={session.user.name || session.user.email || "Tutor"}
+        clinics={userClinics}
+      />
       <section className="page-shell max-w-3xl pb-16 pt-6 sm:pt-10">
         <Link className="text-sm font-medium text-green hover:underline" href="/dashboard">← Volver a mis mascotas</Link>
         <h1 className="section-title mt-5">Registrar mascota</h1>

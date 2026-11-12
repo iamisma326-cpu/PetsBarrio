@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { DashboardHeader } from "@/components/dashboard-header";
 import { LostFoundInbox } from "@/components/lost-found-inbox";
 import { auth } from "@/lib/auth/server";
+import { listUserClinics } from "@/lib/clinic/access";
 
 export const dynamic = "force-dynamic";
 
@@ -10,9 +11,14 @@ export default async function LostFoundMessagesPage() {
   const { data: session } = await auth.getSession();
   if (!session?.user) redirect("/auth/sign-in");
 
+  const userClinics = await listUserClinics(session.user.id);
+
   return (
     <main className="min-h-screen">
-      <DashboardHeader name={session.user.name || session.user.email} />
+      <DashboardHeader
+        name={session.user.name || session.user.email || "Tutor"}
+        clinics={userClinics}
+      />
       <section className="page-shell pb-16 pt-5 sm:pt-8">
         <div className="mb-6">
           <p className="eyebrow"><span className="eyebrow-dot" /> Apoyo entre vecinos</p>

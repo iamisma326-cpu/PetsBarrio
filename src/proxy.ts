@@ -10,7 +10,9 @@ export default auth.middleware({
     "/problema",
     "/proyecto",
     "/mascotas-perdidas",
+    "/demo",
     "/api/lost-found",
+    "/api/clinics/directory",
   ],
 });
 

@@ -1,0 +1,97 @@
+"use client";
+
+import { Building2, LogOut } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useState } from "react";
+
+import { ContextSwitcher, type ClinicOption } from "@/components/context-switcher";
+import { authClient } from "@/lib/auth/client";
+
+const TABS = [
+  { segment: "", label: "Resumen" },
+  { segment: "/citas", label: "Citas" },
+  { segment: "/pacientes", label: "Pacientes" },
+  { segment: "/caja", label: "Caja" },
+  { segment: "/ajustes", label: "Ajustes" },
+];
+
+const ROLE_LABELS: Record<string, string> = {
+  owner: "Dueño",
+  vet: "Veterinario",
+  assistant: "Asistente",
+  reception: "Recepción",
+};
+
+export function ClinicHeader({
+  clinicId,
+  clinicName,
+  role,
+  clinics = [],
+}: {
+  clinicId: string;
+  clinicName: string;
+  role: string;
+  clinics?: ClinicOption[];
+}) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const base = `/clinica/${clinicId}`;
+
+  async function signOut() {
+    setPending(true);
+    try {
+      await authClient.signOut();
+      router.replace("/auth/sign-in");
+      router.refresh();
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <header className="dashboard-header">
+      <div className="landing-shell">
+        <div className="dashboard-nav">
+          <Link href={base} className="landing-brand" aria-label={`${clinicName}, panel de clínica`}>
+            <span className="landing-brand-mark">
+              <Building2 size={19} strokeWidth={2.3} aria-hidden="true" />
+            </span>
+            <span className="max-w-[180px] truncate">{clinicName}</span>
+          </Link>
+          <div className="dashboard-header-actions">
+            <span className="hidden text-xs text-muted sm:inline">{ROLE_LABELS[role] ?? role}</span>
+            <ContextSwitcher mode="clinic" clinics={clinics} currentClinicId={clinicId} />
+            <button
+              className="dashboard-header-button"
+              onClick={signOut}
+              disabled={pending}
+              aria-label={pending ? "Cerrando sesión" : "Cerrar sesión"}
+            >
+              <LogOut size={15} aria-hidden="true" />
+              <span className="hidden sm:inline">{pending ? "Saliendo…" : "Salir"}</span>
+            </button>
+          </div>
+        </div>
+
+        <nav className="clinic-tabs" aria-label="Secciones de la clínica">
+          {TABS.map((tab) => {
+            const href = `${base}${tab.segment}`;
+            const active = tab.segment === "" ? pathname === base : pathname.startsWith(href);
+            return (
+              <Link
+                key={tab.segment || "resumen"}
+                href={href}
+                className={`clinic-tab${active ? " clinic-tab-active" : ""}`}
+                aria-current={active ? "page" : undefined}
+              >
+                {tab.label}
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
+    </header>
+  );
+}

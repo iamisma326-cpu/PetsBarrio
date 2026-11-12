@@ -274,3 +274,220 @@ export const petPhotos = pgTable(
       .where(sql`${table.isPrimary} = true`),
   ],
 );
+
+/* ------------------------------------------------------------------ */
+/* Módulo Clínica                                                      */
+/* ------------------------------------------------------------------ */
+
+export const clinics = pgTable(
+  "clinics",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    slug: varchar("slug", { length: 80 }).notNull().unique(),
+    name: varchar("name", { length: 120 }).notNull(),
+    legalName: varchar("legal_name", { length: 160 }),
+    ruc: varchar("ruc", { length: 11 }),
+    phone: varchar("phone", { length: 30 }),
+    email: varchar("email", { length: 160 }),
+    address: varchar("address", { length: 240 }),
+    district: varchar("district", { length: 100 }),
+    city: varchar("city", { length: 100 }).notNull().default("Lima"),
+    description: varchar("description", { length: 600 }),
+    logoObjectKey: varchar("logo_object_key", { length: 300 }),
+    isPublished: boolean("is_published").notNull().default(false),
+    acceptedWalkIns: boolean("accepted_walk_ins").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("clinics_published_city_idx").on(table.isPublished, table.city),
+    check("clinics_slug_not_blank", sql`char_length(btrim(${table.slug})) > 0`),
+    check("clinics_name_not_blank", sql`char_length(btrim(${table.name})) > 0`),
+  ],
+);
+
+export const clinicMembers = pgTable(
+  "clinic_members",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    role: varchar("role", { length: 16 }).notNull(),
+    displayName: varchar("display_name", { length: 120 }).notNull(),
+    licenseNumber: varchar("license_number", { length: 40 }),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("clinic_members_clinic_user_unique").on(table.clinicId, table.userId),
+    index("clinic_members_user_idx").on(table.userId, table.isActive),
+    check("clinic_members_role_valid", sql`${table.role} IN ('owner', 'vet', 'assistant', 'reception')`),
+    check("clinic_members_display_name_not_blank", sql`char_length(btrim(${table.displayName})) > 0`),
+  ],
+);
+
+export const clinicPatients = pgTable(
+  "clinic_patients",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    petId: uuid("pet_id")
+      .notNull()
+      .references(() => pets.id, { onDelete: "restrict" }),
+    primaryVetMemberId: uuid("primary_vet_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+    fileNumber: varchar("file_number", { length: 24 }),
+    chronicNotes: varchar("chronic_notes", { length: 1000 }),
+    status: varchar("status", { length: 16 }).notNull().default("active"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("clinic_patients_clinic_pet_unique").on(table.clinicId, table.petId),
+    index("clinic_patients_clinic_status_idx").on(table.clinicId, table.status),
+    check("clinic_patients_status_valid", sql`${table.status} IN ('active', 'inactive')`),
+  ],
+);
+
+export const appointments = pgTable(
+  "appointments",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    petId: uuid("pet_id").references(() => pets.id, { onDelete: "set null" }),
+    clientUserId: text("client_user_id"),
+    assignedMemberId: uuid("assigned_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+    serviceType: varchar("service_type", { length: 40 }).notNull(),
+    reason: varchar("reason", { length: 400 }),
+    ownerNotes: varchar("owner_notes", { length: 600 }),
+    clinicNotes: varchar("clinic_notes", { length: 600 }),
+    scheduledFor: timestamp("scheduled_for", { withTimezone: true }).notNull(),
+    durationMinutes: integer("duration_minutes").notNull().default(30),
+    status: varchar("status", { length: 20 }).notNull().default("requested"),
+    requestedByUserId: text("requested_by_user_id").notNull(),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    cancelReason: varchar("cancel_reason", { length: 300 }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("appointments_clinic_scheduled_idx").on(table.clinicId, table.scheduledFor),
+    index("appointments_client_scheduled_idx").on(table.clientUserId, table.scheduledFor),
+    check(
+      "appointments_status_valid",
+      sql`${table.status} IN ('requested', 'confirmed', 'completed', 'cancelled', 'no_show')`,
+    ),
+    check(
+      "appointments_service_type_valid",
+      sql`${table.serviceType} IN ('consulta', 'vacunacion', 'desparasitacion', 'cirugia', 'estetica', 'control', 'otro')`,
+    ),
+    check("appointments_duration_valid", sql`${table.durationMinutes} BETWEEN 10 AND 240`),
+    check("appointments_has_party", sql`${table.petId} IS NOT NULL OR ${table.clientUserId} IS NOT NULL`),
+  ],
+);
+
+export const clinicalEntries = pgTable(
+  "clinical_entries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    petId: uuid("pet_id")
+      .notNull()
+      .references(() => pets.id, { onDelete: "restrict" }),
+    appointmentId: uuid("appointment_id").references(() => appointments.id, { onDelete: "set null" }),
+    authorMemberId: uuid("author_member_id")
+      .notNull()
+      .references(() => clinicMembers.id, { onDelete: "restrict" }),
+    entryType: varchar("entry_type", { length: 24 }).notNull(),
+    title: varchar("title", { length: 160 }).notNull(),
+    body: varchar("body", { length: 4000 }).notNull(),
+    weightKg: numeric("weight_kg", { precision: 5, scale: 2 }),
+    temperatureC: numeric("temperature_c", { precision: 4, scale: 1 }),
+    heartRateBpm: integer("heart_rate_bpm"),
+    diagnosis: varchar("diagnosis", { length: 1000 }),
+    treatment: varchar("treatment", { length: 1000 }),
+    followUpOn: date("follow_up_on", { mode: "string" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("clinical_entries_pet_created_idx").on(table.petId, table.createdAt),
+    index("clinical_entries_clinic_created_idx").on(table.clinicId, table.createdAt),
+    check(
+      "clinical_entries_type_valid",
+      sql`${table.entryType} IN ('consulta', 'vacunacion', 'desparasitacion', 'cirugia', 'estetica', 'nota', 'laboratorio')`,
+    ),
+    check("clinical_entries_title_not_blank", sql`char_length(btrim(${table.title})) > 0`),
+    check("clinical_entries_body_not_blank", sql`char_length(btrim(${table.body})) > 0`),
+    check(
+      "clinical_entries_weight_valid",
+      sql`${table.weightKg} IS NULL OR (${table.weightKg} > 0 AND ${table.weightKg} <= 200)`,
+    ),
+  ],
+);
+
+export const clinicServices = pgTable(
+  "clinic_services",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 120 }).notNull(),
+    category: varchar("category", { length: 40 }).notNull(),
+    priceCents: integer("price_cents").notNull(),
+    durationMinutes: integer("duration_minutes").notNull().default(30),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("clinic_services_clinic_name_unique").on(table.clinicId, table.name),
+    check(
+      "clinic_services_category_valid",
+      sql`${table.category} IN ('consulta', 'vacunacion', 'desparasitacion', 'cirugia', 'estetica', 'laboratorio', 'otro')`,
+    ),
+    check("clinic_services_price_not_negative", sql`${table.priceCents} >= 0`),
+  ],
+);
+
+export const invoiceLines = pgTable(
+  "invoice_lines",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    appointmentId: uuid("appointment_id").references(() => appointments.id, { onDelete: "set null" }),
+    petId: uuid("pet_id").references(() => pets.id, { onDelete: "set null" }),
+    clientUserId: text("client_user_id"),
+    serviceId: uuid("service_id").references(() => clinicServices.id, { onDelete: "set null" }),
+    description: varchar("description", { length: 200 }).notNull(),
+    quantity: integer("quantity").notNull().default(1),
+    unitPriceCents: integer("unit_price_cents").notNull(),
+    status: varchar("status", { length: 16 }).notNull().default("pending"),
+    issuedOn: date("issued_on", { mode: "string" }).notNull(),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    createdByMemberId: uuid("created_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("invoice_lines_clinic_issued_idx").on(table.clinicId, table.issuedOn),
+    check("invoice_lines_status_valid", sql`${table.status} IN ('pending', 'paid', 'void')`),
+    check("invoice_lines_quantity_valid", sql`${table.quantity} > 0`),
+    check("invoice_lines_price_not_negative", sql`${table.unitPriceCents} >= 0`),
+  ],
+);

@@ -1,4 +1,5 @@
-import { PawPrint } from "lucide-react";
+import { CalendarPlus, PawPrint, Stethoscope } from "lucide-react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { DashboardHeader } from "@/components/dashboard-header";
@@ -6,6 +7,7 @@ import { FunctionStatus } from "@/components/function-status";
 import { LivePets } from "@/components/live-pets";
 import { NewPetLink } from "@/components/new-pet-link";
 import { auth } from "@/lib/auth/server";
+import { listUserClinics } from "@/lib/clinic/access";
 import { loadLivePets } from "@/lib/realtime/pets";
 
 export const dynamic = "force-dynamic";
@@ -14,13 +16,18 @@ export default async function DashboardPage() {
   const { data: session } = await auth.getSession();
   if (!session?.user) redirect("/auth/sign-in");
 
+  const userClinics = await listUserClinics(session.user.id);
+
   const { initialData, sealedQuery } = await loadLivePets(session.user.id);
   const realtimeUrl = process.env.NEON_REALTIME_URL;
   if (!realtimeUrl) throw new Error("NEON_REALTIME_URL is required for the live pet list.");
 
   return (
     <main className="min-h-screen">
-      <DashboardHeader name={session.user.name || session.user.email} />
+      <DashboardHeader
+        name={session.user.name || session.user.email || "Tutor"}
+        clinics={userClinics}
+      />
       <section className="page-shell pb-16 pt-5 sm:pt-10">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -48,6 +55,23 @@ export default async function DashboardPage() {
             <p className="mt-2 text-sm leading-6 text-muted">
               Comparte solo las vacunas que elijas con un enlace temporal. Puedes revocarlo cuando termine la consulta.
             </p>
+          </article>
+          <article className="surface-card">
+            <h2 className="font-semibold">¿Trabajas en una veterinaria?</h2>
+            <p className="mt-2 text-sm leading-6 text-muted">
+              Lleva citas, historia clínica y caja desde el módulo de clínica. El pasaporte de tus
+              pacientes sigue siendo suyo.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Link href="/clinicas" className="button button-quiet">
+                <CalendarPlus size={15} aria-hidden="true" />
+                Buscar clínica
+              </Link>
+              <Link href="/clinica" className="button button-quiet">
+                <Stethoscope size={15} aria-hidden="true" />
+                Modo clínica
+              </Link>
+            </div>
           </article>
           <article className="surface-card">
             <h2 className="font-semibold">Conectividad del proyecto</h2>

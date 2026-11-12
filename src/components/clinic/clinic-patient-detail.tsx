@@ -1,0 +1,361 @@
+"use client";
+
+import { FilePlus2, Loader2, ShieldCheck } from "lucide-react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
+
+type Pet = {
+  id: string;
+  name: string;
+  speciesCode: string;
+  breedCode: string | null;
+  birthDate: string | null;
+  birthYear: number | null;
+  weightKg: string | null;
+  allergies: string | null;
+  medicalConditions: string | null;
+  notes: string | null;
+};
+
+type Vaccination = {
+  id: string;
+  vaccineName: string;
+  administeredOn: string;
+  nextDueOn: string | null;
+};
+
+type Entry = {
+  id: string;
+  entryType: string;
+  title: string;
+  body: string;
+  weightKg: string | null;
+  temperatureC: string | null;
+  heartRateBpm: number | null;
+  diagnosis: string | null;
+  treatment: string | null;
+  followUpOn: string | null;
+  createdAt: string;
+  authorName: string;
+};
+
+const ENTRY_TYPES = [
+  { value: "consulta", label: "Consulta" },
+  { value: "vacunacion", label: "Vacunación" },
+  { value: "desparasitacion", label: "Desparasitación" },
+  { value: "cirugia", label: "Cirugía" },
+  { value: "estetica", label: "Estética" },
+  { value: "laboratorio", label: "Laboratorio" },
+  { value: "nota", label: "Nota" },
+];
+
+const TYPE_LABELS: Record<string, string> = Object.fromEntries(
+  ENTRY_TYPES.map((type) => [type.value, type.label]),
+);
+
+export function ClinicPatientDetail({
+  clinicId,
+  petId,
+  pet,
+  vaccinations,
+  canWrite,
+}: {
+  clinicId: string;
+  petId: string;
+  pet: Pet;
+  vaccinations: Vaccination[];
+  canWrite: boolean;
+}) {
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [pending, setPending] = useState(false);
+  const [showForm, setShowForm] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await fetch(`/api/clinics/${clinicId}/patients/${petId}/entries`, {
+        cache: "no-store",
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setError(result.error ?? "No pudimos cargar la historia.");
+        return;
+      }
+      setEntries(result.entries ?? []);
+    } catch {
+      setError("No pudimos cargar la historia. Revisa tu conexión.");
+    } finally {
+      setLoading(false);
+    }
+  }, [clinicId, petId]);
+
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      if (active) void load();
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [load]);
+
+  async function saveEntry(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    setError("");
+    setMessage("");
+    const formEl = event.currentTarget;
+    const form = new FormData(formEl);
+
+    const numeric = (name: string) => {
+      const raw = String(form.get(name) ?? "").trim();
+      return raw === "" ? undefined : Number(raw);
+    };
+
+    try {
+      const response = await fetch(`/api/clinics/${clinicId}/patients/${petId}/entries`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          entryType: String(form.get("entryType") ?? "consulta"),
+          title: String(form.get("title") ?? ""),
+          body: String(form.get("body") ?? ""),
+          weightKg: numeric("weightKg"),
+          temperatureC: numeric("temperatureC"),
+          heartRateBpm: numeric("heartRateBpm"),
+          diagnosis: String(form.get("diagnosis") ?? ""),
+          treatment: String(form.get("treatment") ?? ""),
+          followUpOn: String(form.get("followUpOn") ?? ""),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setError(result.error ?? "No pudimos guardar la atención.");
+        return;
+      }
+      setMessage("Atención registrada.");
+      setShowForm(false);
+      formEl.reset();
+      await load();
+    } catch {
+      setError("No pudimos guardar la atención. Revisa tu conexión.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const dateFormatter = new Intl.DateTimeFormat("es-PE", { dateStyle: "medium", timeStyle: "short" });
+
+  return (
+    <div className="mt-6 grid gap-5 lg:grid-cols-[320px_1fr]">
+      <aside className="grid gap-4 content-start">
+        <article className="form-card">
+          <h2 className="font-semibold">Datos del paciente</h2>
+          <dl className="mt-3 grid gap-2 text-sm">
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted">Especie</dt>
+              <dd className="font-medium">{pet.speciesCode}</dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted">Peso</dt>
+              <dd className="font-medium">{pet.weightKg ? `${Number(pet.weightKg).toFixed(1)} kg` : "—"}</dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted">Nacimiento</dt>
+              <dd className="font-medium">{pet.birthDate ?? pet.birthYear ?? "—"}</dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted">Alergias</dt>
+              <dd className="max-w-[57%] text-right font-medium">{pet.allergies ?? "—"}</dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted">Condiciones</dt>
+              <dd className="max-w-[57%] text-right font-medium">{pet.medicalConditions ?? "—"}</dd>
+            </div>
+          </dl>
+        </article>
+
+        <article className="form-card">
+          <div className="flex items-center gap-2">
+            <ShieldCheck size={17} className="text-[#2ecc71]" aria-hidden="true" />
+            <h2 className="font-semibold">Vacunas del pasaporte</h2>
+          </div>
+          {vaccinations.length === 0 ? (
+            <p className="mt-3 text-sm text-muted">El tutor aún no registró vacunas.</p>
+          ) : (
+            <ul className="mt-3 grid gap-2 text-sm">
+              {vaccinations.map((vaccination) => (
+                <li key={vaccination.id} className="rounded-xl border border-[#eef8f2] px-3 py-2">
+                  <span className="block font-medium">{vaccination.vaccineName}</span>
+                  <span className="block text-xs text-muted">
+                    {vaccination.administeredOn}
+                    {vaccination.nextDueOn ? ` · próxima ${vaccination.nextDueOn}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </article>
+      </aside>
+
+      <div>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold">Atenciones</h2>
+          {canWrite ? (
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => setShowForm((value) => !value)}
+            >
+              <FilePlus2 size={15} aria-hidden="true" />
+              {showForm ? "Cerrar" : "Registrar atención"}
+            </button>
+          ) : null}
+        </div>
+
+        {message ? (
+          <p className="mt-3 rounded-xl bg-[#e8f8ee] px-4 py-3 text-sm text-[#1e8449]" role="status">
+            {message}
+          </p>
+        ) : null}
+        {error ? (
+          <p className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
+            {error}
+          </p>
+        ) : null}
+
+        {showForm ? (
+          <form className="form-card mt-4 grid gap-4" onSubmit={saveEntry}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block">
+                <span className="field-label">Tipo de atención</span>
+                <select name="entryType" className="field-control" defaultValue="consulta">
+                  {ENTRY_TYPES.map((type) => (
+                    <option key={type.value} value={type.value}>
+                      {type.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="field-label">Título</span>
+                <input
+                  name="title"
+                  required
+                  maxLength={160}
+                  className="field-control"
+                  placeholder="Control anual"
+                />
+              </label>
+            </div>
+
+            <label className="block">
+              <span className="field-label">Descripción</span>
+              <textarea
+                name="body"
+                required
+                maxLength={4000}
+                rows={4}
+                className="field-control"
+                placeholder="Hallazgos, procedimiento y recomendaciones…"
+              />
+            </label>
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              <label className="block">
+                <span className="field-label">Peso (kg)</span>
+                <input name="weightKg" type="number" step="0.01" min="0.1" max="200" className="field-control" />
+              </label>
+              <label className="block">
+                <span className="field-label">Temperatura (°C)</span>
+                <input name="temperatureC" type="number" step="0.1" min="20" max="50" className="field-control" />
+              </label>
+              <label className="block">
+                <span className="field-label">Frecuencia cardíaca</span>
+                <input name="heartRateBpm" type="number" min="20" max="400" className="field-control" />
+              </label>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block">
+                <span className="field-label">Diagnóstico</span>
+                <input name="diagnosis" maxLength={1000} className="field-control" />
+              </label>
+              <label className="block">
+                <span className="field-label">Tratamiento</span>
+                <input name="treatment" maxLength={1000} className="field-control" />
+              </label>
+            </div>
+
+            <label className="block max-w-[220px]">
+              <span className="field-label">Próximo control</span>
+              <input name="followUpOn" type="date" className="field-control" />
+            </label>
+
+            <button type="submit" className="button button-primary w-fit" disabled={pending}>
+              {pending ? "Guardando…" : "Guardar atención"}
+            </button>
+          </form>
+        ) : null}
+
+        {loading ? (
+          <div className="clinic-table-wrap mt-4">
+            <div className="clinic-empty">
+              <Loader2 size={20} className="mx-auto animate-spin text-[#2ecc71]" aria-hidden="true" />
+              <p className="mt-2">Cargando historia…</p>
+            </div>
+          </div>
+        ) : entries.length === 0 ? (
+          <div className="clinic-table-wrap mt-4">
+            <div className="clinic-empty">
+              <p>Esta mascota todavía no tiene atenciones registradas.</p>
+            </div>
+          </div>
+        ) : (
+          <ol className="mt-4 grid gap-3">
+            {entries.map((entry) => (
+              <li key={entry.id} className="form-card">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="clinic-badge clinic-badge-confirmed">
+                      {TYPE_LABELS[entry.entryType] ?? entry.entryType}
+                    </span>
+                    <h3 className="font-semibold">{entry.title}</h3>
+                  </div>
+                  <span className="text-xs text-muted">{dateFormatter.format(new Date(entry.createdAt))}</span>
+                </div>
+                <p className="mt-2 whitespace-pre-line text-sm leading-6">{entry.body}</p>
+                {entry.diagnosis || entry.treatment ? (
+                  <dl className="mt-3 grid gap-1 text-sm sm:grid-cols-2">
+                    {entry.diagnosis ? (
+                      <div>
+                        <dt className="text-xs uppercase tracking-wide text-muted">Diagnóstico</dt>
+                        <dd>{entry.diagnosis}</dd>
+                      </div>
+                    ) : null}
+                    {entry.treatment ? (
+                      <div>
+                        <dt className="text-xs uppercase tracking-wide text-muted">Tratamiento</dt>
+                        <dd>{entry.treatment}</dd>
+                      </div>
+                    ) : null}
+                  </dl>
+                ) : null}
+                <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+                  {entry.weightKg ? <span>Peso {Number(entry.weightKg).toFixed(1)} kg</span> : null}
+                  {entry.temperatureC ? <span>Temp. {Number(entry.temperatureC).toFixed(1)} °C</span> : null}
+                  {entry.heartRateBpm ? <span>FC {entry.heartRateBpm} lpm</span> : null}
+                  {entry.followUpOn ? <span>Control {entry.followUpOn}</span> : null}
+                  <span>Registró {entry.authorName}</span>
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </div>
+  );
+}

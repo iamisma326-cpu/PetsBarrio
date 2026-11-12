@@ -19,6 +19,7 @@ import {
   vaccinationRecords,
 } from "@/db/schema";
 import { auth } from "@/lib/auth/server";
+import { listUserClinics } from "@/lib/clinic/access";
 import { getPetAgeLabel } from "@/lib/pets/age";
 import { signPetPhotoUrl } from "@/lib/pets/photos";
 
@@ -29,6 +30,8 @@ export default async function PetPassportPage({
 }: PageProps<"/dashboard/pets/[petId]">) {
   const { data: session } = await auth.getSession();
   if (!session?.user) redirect("/auth/sign-in");
+
+  const userClinics = await listUserClinics(session.user.id);
   const { petId } = await params;
 
   const [pet] = await db
@@ -99,7 +102,10 @@ export default async function PetPassportPage({
 
   return (
     <main className="min-h-screen">
-      <DashboardHeader name={session.user.name || session.user.email} />
+      <DashboardHeader
+        name={session.user.name || session.user.email || "Tutor"}
+        clinics={userClinics}
+      />
       <section className="page-shell max-w-4xl pb-16 pt-6 sm:pt-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-green hover:underline" href="/dashboard">

@@ -5,9 +5,10 @@ import { LogOut, MessageCircle, PawPrint } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { ContextSwitcher, type ClinicOption } from "@/components/context-switcher";
 import { authClient } from "@/lib/auth/client";
 
-export function DashboardHeader({ name }: { name: string }) {
+export function DashboardHeader({ name, clinics = [] }: { name: string; clinics?: ClinicOption[] }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
 
@@ -33,9 +34,10 @@ export function DashboardHeader({ name }: { name: string }) {
         </Link>
         <div className="dashboard-header-actions">
           <span className="dashboard-user-name">{name}</span>
+          <ContextSwitcher mode="tutor" clinics={clinics} />
           <Link className="dashboard-header-button" href="/dashboard/mensajes" aria-label="Mensajes">
             <MessageCircle size={15} aria-hidden="true" />
-            <span>Mensajes</span>
+            <span className="hidden sm:inline">Mensajes</span>
           </Link>
           <button
             className="dashboard-header-button"
