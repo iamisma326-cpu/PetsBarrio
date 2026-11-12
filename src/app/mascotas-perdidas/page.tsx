@@ -11,9 +11,10 @@ export const metadata: Metadata = {
 
 export default function LostFoundPage() {
   return (
-    <main className="landing">
+    <main className="ph-root">
       <LandingHeader />
       <LostFoundBoard />
+      <div className="ph-page-end" aria-hidden="true" />
       <LandingFooter />
     </main>
   );

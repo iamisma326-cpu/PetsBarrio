@@ -59,7 +59,7 @@ const projectFeatures = [
 
 export default function ProjectPage() {
   return (
-    <main className="landing">
+    <main className="ph-root">
       <LandingHeader />
       <section className="landing-subpage">
         <div className="landing-shell">
@@ -140,6 +140,7 @@ export default function ProjectPage() {
           </Link>
         </div>
       </section>
+      <div className="ph-page-end" aria-hidden="true" />
       <LandingFooter />
     </main>
   );

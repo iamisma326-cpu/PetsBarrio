@@ -4039,13 +4039,14 @@ select {
 }
 
 .lost-found {
-  --lost-ink: #203428;
-  --lost-muted: #64736a;
-  --lost-forest: #2e9e5d;
-  --lost-leaf: #4a795e;
+  /* Paleta alineada con el tema PetsHope del sitio. */
+  --lost-ink: #2c3e50;
+  --lost-muted: #6c7a89;
+  --lost-forest: #27ae60;
+  --lost-leaf: #2ecc71;
   --lost-lime: #a7e8c2;
   --lost-paper: #fbfefc;
-  --lost-line: #d7ecdf;
+  --lost-line: #d7f0e0;
   color: var(--lost-ink);
 }
 
@@ -4134,6 +4135,13 @@ select {
   color: #2e9e5d;
   font-weight: 700;
   transition: transform 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+
+/* El tema .ph-root hace que los enlaces hereden color (inherit); el botón
+   debe conservar su color propio para no quedar blanco sobre fondo claro. */
+.ph-root .lost-found-primary-button,
+.lost-found .lost-found-primary-button {
+  color: #27ae60;
 }
 
 .lost-found-primary-button:hover:not(:disabled) {
@@ -4448,7 +4456,14 @@ select {
   color: #fff;
 }
 
-.lost-found-form .lost-found-primary-button:hover:not(:disabled) {
+.lost-found-form /* El tema .ph-root hace que los enlaces hereden color (inherit); el botón
+   debe conservar su color propio para no quedar blanco sobre fondo claro. */
+.ph-root .lost-found-primary-button,
+.lost-found .lost-found-primary-button {
+  color: #27ae60;
+}
+
+.lost-found-primary-button:hover:not(:disabled) {
   background: #2e9e5d;
 }
 
@@ -4588,8 +4603,8 @@ select {
 }
 
 .lost-found-species {
-  background: #ebf1ee;
-  color: #5e6b63;
+  background: #eef8f2;
+  color: var(--lost-muted);
 }
 
 .lost-found-card h3 {
@@ -4628,7 +4643,7 @@ select {
   display: -webkit-box;
   overflow: hidden;
   margin: 0.9rem 0 0;
-  color: #46564d;
+  color: var(--lost-muted);
   font-size: 0.87rem;
   line-height: 1.65;
   overflow-wrap: anywhere;

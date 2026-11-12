@@ -1387,3 +1387,23 @@
     font-size: 13px;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Cierre de página                                                    */
+/*                                                                     */
+/* La ola del footer es blanca (igual que en el diseño original). Si   */
+/* la sección anterior también es blanca, la ola desaparece. Se le da  */
+/* un fondo claro propio para que el recorte curvo sea visible,        */
+/* manteniendo la paleta del sitio.                                    */
+/* ------------------------------------------------------------------ */
+
+.ph-page-end {
+  height: 90px;
+  background: var(--ph-bg-light);
+}
+
+@media (max-width: 640px) {
+  .ph-page-end {
+    height: 60px;
+  }
+}
