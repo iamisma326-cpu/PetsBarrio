@@ -956,6 +956,17 @@ export function ClinicCash({ clinicId, canManage }: { clinicId: string; canManag
                       ) : null}
                     </td>
                     <td className="py-2 text-right">
+                      {/* La boleta se imprime en cualquier estado: una anulada
+                          también se reimprime, y su marca de agua deja claro
+                          que no vale como constancia de pago. */}
+                      <a
+                        className="mr-3 text-xs font-semibold text-[#1e8449] hover:underline"
+                        href={`/clinica/${clinicId}/boletas/${invoice.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Boleta
+                      </a>
                       {/* Un comprobante pendiente se puede cobrar: es el paso
                           que cierra el ciclo entre emitir y entrar a caja. */}
                       {canManage && invoice.status === "draft" ? (

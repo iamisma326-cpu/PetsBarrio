@@ -8,11 +8,14 @@ import {
   cashSessions,
   clinicMembers,
   clinicOwners,
+  clinics as clinicsTable,
   invoiceLines,
   invoices,
   people,
   pets,
+  userProfiles,
 } from "@/db/schema";
+import { authUser } from "@/db/schema/auth";
 import { composeDisplayName } from "@/lib/identity/names";
 
 import {
@@ -770,5 +773,245 @@ export async function getArqueoData(
       egresoCount: movements.filter((m) => m.kind === "egreso").length,
     },
     expenseGroups: groupExpenses(expenseRows),
+  };
+}
+
+export type ReceiptDocument = {
+  id: string;
+  series: string;
+  number: number;
+  status: string;
+  paymentMethod: string | null;
+  subtotalCents: number;
+  discountCents: number;
+  totalCents: number;
+  issuedAt: Date;
+  paidAt: Date | null;
+  voidReason: string | null;
+  lines: { id: string; description: string; quantity: number; unitPriceCents: number }[];
+  petName: string | null;
+  petSpeciesCode: string | null;
+  ownerName: string | null;
+  ownerPhone: string | null;
+  clinic: {
+    name: string;
+    legalName: string | null;
+    ruc: string | null;
+    address: string | null;
+    district: string | null;
+    city: string | null;
+    phone: string | null;
+    email: string | null;
+  };
+  issuedByName: string | null;
+};
+
+/**
+ * Datos completos de una boleta para imprimir.
+ *
+ * Se resuelve el tutor con la misma cadena de respaldo que la receta
+ * (cuenta de VetBarrio → tutor de clínica → nombre heredado de `user_profiles`)
+ * para que la boleta y la receta del mismo paciente no se contradigan.
+ */
+export async function getReceiptDocument(
+  clinicId: string,
+  invoiceId: string,
+): Promise<ReceiptDocument | null> {
+  const [row] = await db
+    .select({
+      id: invoices.id,
+      series: invoices.series,
+      number: invoices.number,
+      status: invoices.status,
+      paymentMethod: invoices.paymentMethod,
+      subtotalCents: invoices.subtotalCents,
+      discountCents: invoices.discountCents,
+      totalCents: invoices.totalCents,
+      issuedAt: invoices.issuedAt,
+      paidAt: invoices.paidAt,
+      voidReason: invoices.voidReason,
+      petId: pets.id,
+      petName: pets.name,
+      speciesCode: pets.speciesCode,
+      petClinicOwnerId: pets.clinicOwnerId,
+      petOwnerId: pets.ownerId,
+      invoiceClinicOwnerId: invoices.clinicOwnerId,
+      invoiceClientUserId: invoices.clientUserId,
+    })
+    .from(invoices)
+    .leftJoin(pets, eq(pets.id, invoices.petId))
+    .where(and(eq(invoices.id, invoiceId), eq(invoices.clinicId, clinicId)))
+    .limit(1);
+
+  if (!row) return null;
+
+  const [clinic] = await db
+    .select({
+      name: clinicsTable.name,
+      legalName: clinicsTable.legalName,
+      ruc: clinicsTable.ruc,
+      address: clinicsTable.address,
+      district: clinicsTable.district,
+      city: clinicsTable.city,
+      phone: clinicsTable.phone,
+      email: clinicsTable.email,
+    })
+    .from(clinicsTable)
+    .where(eq(clinicsTable.id, clinicId))
+    .limit(1);
+
+  const lines = await db
+    .select({
+      id: invoiceLines.id,
+      description: invoiceLines.description,
+      quantity: invoiceLines.quantity,
+      unitPriceCents: invoiceLines.unitPriceCents,
+    })
+    .from(invoiceLines)
+    .where(eq(invoiceLines.invoiceId, invoiceId))
+    .orderBy(invoiceLines.createdAt);
+
+  // El tutor puede venir de la clínica (`clinic_owner_id`) o de la cuenta
+  // (`owner_id` / `client_user_id`). Se prueba primero el de la boleta.
+  const clinicOwnerId = row.invoiceClinicOwnerId ?? row.petClinicOwnerId;
+  const accountUserId = row.petOwnerId ?? row.invoiceClientUserId;
+
+  let ownerName: string | null = null;
+  let ownerPhone: string | null = null;
+
+  if (clinicOwnerId) {
+    const [owner] = await db
+      .select({
+        title: people.title,
+        givenNames: people.givenNames,
+        paternalSurname: people.paternalSurname,
+        maternalSurname: people.maternalSurname,
+        phoneCountryCode: clinicOwners.phoneCountryCode,
+        phoneNational: clinicOwners.phoneNational,
+      })
+      .from(clinicOwners)
+      .leftJoin(people, eq(people.id, clinicOwners.personId))
+      .where(eq(clinicOwners.id, clinicOwnerId))
+      .limit(1);
+
+    if (owner) {
+      ownerName =
+        composeDisplayName({
+          title: owner.title,
+          givenNames: owner.givenNames ?? "",
+          paternalSurname: owner.paternalSurname ?? "",
+          maternalSurname: owner.maternalSurname ?? "",
+        }) || null;
+      ownerPhone = owner.phoneNational
+        ? `${owner.phoneCountryCode ?? "+51"} ${owner.phoneNational}`
+        : null;
+    }
+  }
+
+  if (!ownerName && accountUserId) {
+    const [account] = await db
+      .select({
+        title: people.title,
+        givenNames: people.givenNames,
+        paternalSurname: people.paternalSurname,
+        maternalSurname: people.maternalSurname,
+        legacyGivenNames: userProfiles.givenNames,
+        legacySurnames: userProfiles.surnames,
+        // Cuentas creadas sin perfil (o antes de `people`) solo tienen el
+        // nombre de la cuenta de auth. Sin este respaldo la boleta salía sin
+        // el nombre del tutor.
+        accountName: authUser.name,
+      })
+      // Se parte de la cuenta de auth y no de `user_profiles`: hay cuentas
+      // sin perfil (el tutor del demo es una), y empezar por el perfil las
+      // dejaría fuera sin nombre.
+      .from(authUser)
+      .leftJoin(userProfiles, sql`${userProfiles.userId} = ${authUser.id}::text`)
+      .leftJoin(people, eq(people.id, userProfiles.personId))
+      .where(sql`${authUser.id}::text = ${accountUserId}`)
+      .limit(1);
+
+    if (account) {
+      ownerName =
+        composeDisplayName({
+          title: account.title,
+          givenNames: account.givenNames ?? "",
+          paternalSurname: account.paternalSurname ?? "",
+          maternalSurname: account.maternalSurname ?? "",
+        }) ||
+        // Cuentas viejas sin `people`: se usa el nombre heredado.
+        [account.legacyGivenNames, account.legacySurnames]
+          .filter(Boolean)
+          .join(" ")
+          .trim() ||
+        account.accountName ||
+        null;
+    }
+  }
+
+  // Quién emitió: el miembro que abrió el turno de caja donde entró la boleta.
+  let issuedByName: string | null = null;
+  const [turn] = await db
+    .select({ openedByMemberId: cashSessions.openedByMemberId })
+    .from(invoices)
+    .innerJoin(cashSessions, eq(cashSessions.id, invoices.cashSessionId))
+    .where(eq(invoices.id, invoiceId))
+    .limit(1);
+
+  if (turn?.openedByMemberId) {
+    const [member] = await db
+      .select({
+        displayName: clinicMembers.displayName,
+        title: people.title,
+        givenNames: people.givenNames,
+        paternalSurname: people.paternalSurname,
+        maternalSurname: people.maternalSurname,
+      })
+      .from(clinicMembers)
+      .leftJoin(people, eq(people.id, clinicMembers.personId))
+      .where(eq(clinicMembers.id, turn.openedByMemberId))
+      .limit(1);
+
+    if (member) {
+      issuedByName =
+        composeDisplayName({
+          title: member.title,
+          givenNames: member.givenNames ?? "",
+          paternalSurname: member.paternalSurname ?? "",
+          maternalSurname: member.maternalSurname ?? "",
+        }) ||
+        member.displayName ||
+        null;
+    }
+  }
+
+  return {
+    id: row.id,
+    series: row.series,
+    number: row.number,
+    status: row.status,
+    paymentMethod: row.paymentMethod,
+    subtotalCents: row.subtotalCents,
+    discountCents: row.discountCents,
+    totalCents: row.totalCents,
+    issuedAt: row.issuedAt,
+    paidAt: row.paidAt,
+    voidReason: row.voidReason,
+    lines,
+    petName: row.petName,
+    petSpeciesCode: row.speciesCode,
+    ownerName,
+    ownerPhone,
+    clinic: clinic ?? {
+      name: "Clínica veterinaria",
+      legalName: null,
+      ruc: null,
+      address: null,
+      district: null,
+      city: null,
+      phone: null,
+      email: null,
+    },
+    issuedByName,
   };
 }
