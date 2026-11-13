@@ -605,6 +605,74 @@ export const prescriptions = pgTable(
   ],
 );
 
+/**
+ * Pedido de laboratorio.
+ *
+ * Un pedido agrupa varios exámenes que salen juntos: en la práctica el
+ * veterinario pide "hemograma + bioquímica" en el mismo envío y espera un solo
+ * resultado.
+ */
+export const labOrders = pgTable(
+  "lab_orders",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    petId: uuid("pet_id")
+      .notNull()
+      .references(() => pets.id, { onDelete: "cascade" }),
+    // Consulta que originó el pedido. Opcional: un control puede pedirse sin
+    // que haya una atención de por medio.
+    clinicalEntryId: uuid("clinical_entry_id").references(() => clinicalEntries.id, {
+      onDelete: "set null",
+    }),
+    requestedByMemberId: uuid("requested_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+    labName: varchar("lab_name", { length: 160 }),
+    status: varchar("status", { length: 20 }).notNull().default("pendiente"),
+    requestedOn: date("requested_on").notNull(),
+    notes: varchar("notes", { length: 1000 }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("lab_orders_clinic_status_idx").on(table.clinicId, table.status, table.requestedOn),
+    index("lab_orders_pet_idx").on(table.clinicId, table.petId, table.requestedOn),
+    // 'entregado' y no 'completado': lo que importa operativamente es si el
+    // tutor ya recibió el resultado, no solo si el laboratorio terminó.
+    check(
+      "lab_orders_status_valid",
+      sql`${table.status} IN ('pendiente', 'en_proceso', 'listo', 'entregado', 'cancelado')`,
+    ),
+  ],
+);
+
+/** Un examen dentro de un pedido, con su resultado cuando llega. */
+export const labOrderLines = pgTable(
+  "lab_order_lines",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => labOrders.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+    examName: varchar("exam_name", { length: 160 }).notNull(),
+    instructions: varchar("instructions", { length: 400 }),
+    resultText: varchar("result_text", { length: 2000 }),
+    // PDF del laboratorio o foto de una tira reactiva tomada con el celular.
+    attachmentId: uuid("attachment_id").references(() => clinicalAttachments.id, {
+      onDelete: "set null",
+    }),
+    resultedOn: date("resulted_on"),
+  },
+  (table) => [
+    index("lab_order_lines_order_idx").on(table.orderId, table.position),
+    check("lab_order_lines_exam_not_blank", sql`char_length(btrim(${table.examName})) > 0`),
+  ],
+);
+
 export const prescriptionItems = pgTable(
   "prescription_items",
   {

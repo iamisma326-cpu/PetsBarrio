@@ -37,3 +37,22 @@ export function buildPrescriptionShareMessage(input: {
     `Puedes verla o descargarla aquí: ${input.url}`
   );
 }
+
+/**
+ * Mensaje para enviar resultados de laboratorio.
+ *
+ * No se manda el resultado en el cuerpo del WhatsApp: un hemograma con veinte
+ * valores en un chat se lee mal y el tutor pierde el PDF. Se le avisa que ya
+ * están listos y se le da el enlace.
+ */
+export function buildLabResultMessage(input: {
+  clinicName: string;
+  patientName: string | null;
+  examSummary: string;
+}): string {
+  const pet = input.patientName ? ` de ${input.patientName}` : "";
+  return (
+    `Hola, los resultados de laboratorio${pet} ya están listos en ${input.clinicName}. ` +
+    `Exámenes: ${input.examSummary}. Escríbenos para coordinar la entrega.`
+  );
+}

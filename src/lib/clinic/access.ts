@@ -1,9 +1,10 @@
 import "server-only";
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 
 import { db } from "@/db/client";
-import { clinicMembers, clinicOwners, clinicPatients, clinics, people, pets } from "@/db/schema";
+import { clinicMembers, clinicOwners, clinicPatients, clinics, people, pets, userProfiles } from "@/db/schema";
+import { authUser } from "@/db/schema/auth";
 import type { PersonNameInput } from "@/lib/identity/names";
 import { composeDisplayName } from "@/lib/identity/names";
 
@@ -211,4 +212,46 @@ export async function getPetOwnerPhone(clinicId: string, petId: string) {
 
   if (!row?.national) return null;
   return `${row.countryCode ?? "+51"}${row.national.replace(/\D/g, "")}`;
+}
+
+/**
+ * Nombre del tutor de un paciente de la clínica.
+ *
+ * Sigue la misma cadena que `getPetOwnerPhone` (paciente → titular → persona)
+ * con dos caídas más: el tutor que se autoregistró y no tiene titular en la
+ * clínica aparece en `user_profiles`, y el que nunca completó su perfil solo
+ * existe en la cuenta de Neon Auth.
+ */
+export async function getPetOwnerName(clinicId: string, petId: string): Promise<string | null> {
+  const [row] = await db
+    .select({
+      givenNames: people.givenNames,
+      paternalSurname: people.paternalSurname,
+      maternalSurname: people.maternalSurname,
+      profileGiven: userProfiles.givenNames,
+      profileSurnames: userProfiles.surnames,
+      authName: authUser.name,
+    })
+    .from(pets)
+    .leftJoin(clinicPatients, eq(clinicPatients.petId, pets.id))
+    .leftJoin(clinicOwners, eq(clinicOwners.id, clinicPatients.clinicOwnerId))
+    .leftJoin(people, eq(people.id, clinicOwners.personId))
+    .leftJoin(userProfiles, eq(userProfiles.userId, pets.ownerId))
+    // `neon_auth.user.id` es uuid y `pets.owner_id` es text: sin el cast el
+    // join falla en la base aunque los tipos de TypeScript encajen.
+    .leftJoin(authUser, sql`${authUser.id}::text = ${pets.ownerId}`)
+    .where(and(eq(pets.id, petId), eq(clinicPatients.clinicId, clinicId)))
+    .limit(1);
+
+  if (!row) return null;
+
+  const fromPeople = composeDisplayName({
+    givenNames: row.givenNames ?? "",
+    paternalSurname: row.paternalSurname ?? "",
+    maternalSurname: row.maternalSurname ?? "",
+  });
+  if (fromPeople) return fromPeople;
+
+  const fromProfile = [row.profileGiven, row.profileSurnames].filter(Boolean).join(" ").trim();
+  return fromProfile || row.authName || null;
 }

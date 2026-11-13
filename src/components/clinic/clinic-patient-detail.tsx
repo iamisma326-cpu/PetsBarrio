@@ -4,6 +4,7 @@ import { FilePlus2, FileText, Loader2, ShieldCheck } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
 import { ClinicAttachments } from "./clinic-attachments";
+import { ClinicLab } from "./clinic-lab";
 import { ConsultationCharges } from "./consultation-charges";
 import { ClinicTimeline } from "./clinic-timeline";
 import { ClinicWeightChart } from "./clinic-weight-chart";
@@ -392,6 +393,11 @@ export function ClinicPatientDetail({
             instante para que lo aplicado sea cobrable aunque la consulta se
             abandone a medias. */}
         <ConsultationCharges clinicId={clinicId} petId={petId} canWrite={canWrite} />
+
+        {/* Los pedidos de laboratorio van en la ficha y no solo en la página
+            del módulo: cuando el veterinario vuelve a ver al paciente, lo
+            primero que necesita saber es qué examen quedó pendiente. */}
+        <ClinicLab clinicId={clinicId} petId={petId} canWrite={canWrite} />
 
         {loading ? (
           <div className="clinic-table-wrap mt-4">
