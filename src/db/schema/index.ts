@@ -17,12 +17,75 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 
+export const people = pgTable(
+  "people",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    givenNames: varchar("given_names", { length: 120 }).notNull(),
+    paternalSurname: varchar("paternal_surname", { length: 60 }).notNull(),
+    maternalSurname: varchar("maternal_surname", { length: 60 }).notNull(),
+    title: varchar("title", { length: 12 }),
+    documentType: varchar("document_type", { length: 12 }),
+    documentNumber: varchar("document_number", { length: 16 }),
+    birthDate: date("birth_date", { mode: "string" }),
+    // Columna GENERATED en Postgres: se calcula en la base, no se escribe.
+    // Se declara aquí solo para poder leerla y consultarla desde Drizzle.
+    fullNameNormalized: varchar("full_name_normalized", { length: 260 })
+      .generatedAlwaysAs(
+        sql`lower(public.immutable_unaccent(btrim("given_names" || ' ' || "paternal_surname" || ' ' || "maternal_surname")))`,
+      )
+      .notNull(),
+    needsReview: boolean("needs_review").default(false).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("people_given_names_not_blank", sql`char_length(btrim(${table.givenNames})) > 0`),
+    check(
+      "people_paternal_surname_not_blank",
+      sql`char_length(btrim(${table.paternalSurname})) > 0`,
+    ),
+    check(
+      "people_maternal_surname_not_blank",
+      sql`char_length(btrim(${table.maternalSurname})) > 0`,
+    ),
+    check(
+      "people_document_type_valid",
+      sql`${table.documentType} IS NULL OR ${table.documentType} IN ('dni', 'ce', 'pasaporte', 'ruc')`,
+    ),
+    check(
+      "people_document_number_format",
+      sql`${table.documentNumber} IS NULL OR ${table.documentNumber} ~ '^[0-9A-Za-z]{6,16}$'`,
+    ),
+    check(
+      "people_document_pair_consistent",
+      sql`(${table.documentType} IS NULL) = (${table.documentNumber} IS NULL)`,
+    ),
+    check(
+      "people_dni_length",
+      sql`${table.documentType} IS DISTINCT FROM 'dni' OR ${table.documentNumber} ~ '^[0-9]{8}$'`,
+    ),
+    check(
+      "people_ruc_length",
+      sql`${table.documentType} IS DISTINCT FROM 'ruc' OR ${table.documentNumber} ~ '^[0-9]{11}$'`,
+    ),
+    index("people_surnames_idx").on(
+      table.paternalSurname,
+      table.maternalSurname,
+      table.givenNames,
+    ),
+  ],
+);
+
 export const userProfiles = pgTable(
   "user_profiles",
   {
     userId: text("user_id").primaryKey(),
+    // Legacy: se conservan durante la migracion a `people`. La fuente de
+    // verdad de nombres y apellidos es `people` via `personId`.
     givenNames: varchar("given_names", { length: 120 }).notNull(),
     surnames: varchar("surnames", { length: 120 }).notNull(),
+    personId: uuid("person_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -316,6 +379,9 @@ export const clinicMembers = pgTable(
     userId: text("user_id").notNull(),
     role: varchar("role", { length: 16 }).notNull(),
     displayName: varchar("display_name", { length: 120 }).notNull(),
+    // Fuente de verdad del nombre. `displayName` queda como legacy hasta que
+    // todas las pantallas lean de `people` (paso 2 de la normalizacion).
+    personId: uuid("person_id"),
     licenseNumber: varchar("license_number", { length: 40 }),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
