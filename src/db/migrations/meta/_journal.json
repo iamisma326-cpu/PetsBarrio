@@ -92,6 +92,13 @@
       "when": 1794600100000,
       "tag": "0012_backfill_people",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1794600200000,
+      "tag": "0013_clinic_owners",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,20 @@
 import { z } from "zod";
 
+import { normalizePhone } from "../identity/phone";
+
 const trimmed = (max: number) => z.string().trim().max(max);
+
+/**
+ * Nombre obligatorio: además de la longitud, exige al menos una letra.
+ * Sin esto, "123" pasaría como nombre de una persona.
+ */
+const personNameField = (max: number, message: string) =>
+  z
+    .string()
+    .trim()
+    .min(2, message)
+    .max(max, `Usa como máximo ${max} caracteres.`)
+    .refine((value) => /\p{L}/u.test(value), "El nombre debe contener letras.");
 
 export const clinicSlugSchema = z
   .string()
@@ -141,11 +155,115 @@ export const createClinicalEntrySchema = z.object({
   appointmentId: z.string().uuid().optional(),
 });
 
-export const registerPatientSchema = z.object({
-  petId: z.string().uuid("Selecciona una mascota."),
-  fileNumber: trimmed(24).optional(),
-  chronicNotes: trimmed(1000).optional(),
-  primaryVetMemberId: z.string().uuid().optional(),
+/** Cómo llega el paciente a la clínica. */
+export const PATIENT_ORIGINS = ["linked", "walk_in"] as const;
+
+/**
+ * Registro de un tutor que todavía no tiene cuenta en VetBarrio.
+ * Nombres y apellidos van separados; el teléfono se guarda descompuesto.
+ */
+export const createClinicOwnerSchema = z.object({
+  title: trimmed(12).optional(),
+  givenNames: personNameField(120, "Escribe los nombres del tutor."),
+  paternalSurname: personNameField(60, "Escribe el apellido paterno del tutor."),
+  maternalSurname: personNameField(60, "Escribe el apellido materno del tutor."),
+  // Se valida el formato peruano: 9 dígitos para celular, 6-8 para fijo.
+  phone: trimmed(20).refine(
+    (value) => normalizePhone(value) !== null,
+    "El teléfono no parece válido. Usa un celular de 9 dígitos o un fijo con código de área.",
+  ),
+  email: z.union([z.literal(""), z.string().trim().email("Revisa el correo.")]).optional(),
+  address: trimmed(240).optional(),
+  district: trimmed(100).optional(),
+  notes: trimmed(600).optional(),
+});
+
+/** Datos de la mascota cuando se crea desde la clínica. */
+export const createClinicPetSchema = z.object({
+  name: trimmed(80).min(2, "Escribe el nombre de la mascota."),
+  speciesCode: trimmed(24).min(2, "Selecciona la especie."),
+  breedCode: trimmed(48).optional(),
+  birthDate: z
+    .string()
+    .trim()
+    .optional()
+    .refine(
+      (value) => !value || (!Number.isNaN(Date.parse(value)) && value <= new Date().toISOString().slice(0, 10)),
+      "La fecha de nacimiento no puede ser futura.",
+    ),
+  birthYear: z.number().int().min(1990).max(2100).optional(),
+  weightKg: z.number().min(0).max(200).optional(),
+  allergies: trimmed(600).optional(),
+  medicalConditions: trimmed(600).optional(),
+});
+
+/**
+ * Registro de paciente en la clínica. Dos caminos:
+ *
+ *  1. `linked`  — el tutor ya tiene cuenta y su mascota existe: se vincula por
+ *     `petId`. Es el flujo que ya existía.
+ *  2. `walk_in` — el tutor NO tiene cuenta: se crean tutor y mascota en una
+ *     sola operación. Es el caso más común en el mostrador.
+ *
+ * `ownerMode` decide si se reutiliza un tutor existente de la clínica
+ * (`existingOwnerId`) o se crea uno nuevo (`owner`).
+ */
+export const registerPatientSchema = z
+  .object({
+    origin: z.enum(PATIENT_ORIGINS).default("linked"),
+    // Camino `linked`
+    petId: z.string().uuid().optional(),
+    // Camino `walk_in`
+    ownerMode: z.enum(["existing", "new"]).optional(),
+    existingOwnerId: z.string().uuid().optional(),
+    owner: createClinicOwnerSchema.optional(),
+    pet: createClinicPetSchema.optional(),
+    // Comunes
+    fileNumber: trimmed(24).optional(),
+    chronicNotes: trimmed(1000).optional(),
+    primaryVetMemberId: z.string().uuid().optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.origin === "linked") {
+      if (!value.petId) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["petId"],
+          message: "Selecciona la mascota del tutor.",
+        });
+      }
+      return;
+    }
+
+    // walk_in: hay que saber a quién pertenece la mascota.
+    if (value.ownerMode === "existing" && !value.existingOwnerId) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["existingOwnerId"],
+        message: "Selecciona al tutor.",
+      });
+    }
+
+    if (value.ownerMode !== "existing" && !value.owner) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["owner"],
+        message: "Escribe los datos del tutor.",
+      });
+    }
+
+    if (!value.pet) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["pet"],
+        message: "Escribe los datos de la mascota.",
+      });
+    }
+  });
+
+/** Vincula un tutor de clínica con una cuenta de VetBarrio. */
+export const linkClinicOwnerSchema = z.object({
+  linkedUserId: z.string().trim().min(1, "Indica la cuenta.").max(200),
 });
 
 export const createInvoiceLineSchema = z.object({

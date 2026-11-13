@@ -13,6 +13,8 @@ export default auth.middleware({
     "/demo",
     "/api/lost-found",
     "/api/clinics/directory",
+    // Catálogo de especies y razas: datos de referencia, sin información personal.
+    "/api/catalogs/pets",
   ],
 });
 

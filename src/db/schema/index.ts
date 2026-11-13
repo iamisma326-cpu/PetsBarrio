@@ -205,7 +205,13 @@ export const pets = pgTable(
   "pets",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    ownerId: text("owner_id").notNull(),
+    /**
+     * Tutor con cuenta en VetBarrio. Nullable desde que una clínica puede
+     * registrar una mascota para un tutor que aún no se ha registrado.
+     * En ese caso el responsable está en `clinicOwnerId`.
+     */
+    ownerId: text("owner_id"),
+    clinicOwnerId: uuid("clinic_owner_id"),
     name: varchar("name", { length: 80 }).notNull(),
     speciesCode: varchar("species_code", { length: 24 })
       .notNull()
@@ -394,6 +400,46 @@ export const clinicMembers = pgTable(
   ],
 );
 
+export const clinicOwners = pgTable(
+  "clinic_owners",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    // Identidad normalizada del tutor: nombres y apellidos separados.
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => people.id, { onDelete: "restrict" }),
+    // Cuenta de VetBarrio cuando el tutor ya se registró.
+    linkedUserId: text("linked_user_id"),
+    phoneCountryCode: varchar("phone_country_code", { length: 4 }).notNull().default("51"),
+    phoneNational: varchar("phone_national", { length: 15 }),
+    phoneKind: varchar("phone_kind", { length: 10 }),
+    email: varchar("email", { length: 160 }),
+    address: varchar("address", { length: 240 }),
+    district: varchar("district", { length: 100 }),
+    city: varchar("city", { length: 100 }),
+    notes: varchar("notes", { length: 600 }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "clinic_owners_phone_national_format",
+      sql`${table.phoneNational} IS NULL OR ${table.phoneNational} ~ '^[0-9]{6,15}$'`,
+    ),
+    check(
+      "clinic_owners_phone_kind_valid",
+      sql`${table.phoneKind} IS NULL OR ${table.phoneKind} IN ('mobile', 'landline', 'whatsapp')`,
+    ),
+    uniqueIndex("clinic_owners_phone_unique")
+      .on(table.clinicId, table.phoneNational)
+      .where(sql`${table.phoneNational} IS NOT NULL`),
+    index("clinic_owners_person_idx").on(table.clinicId, table.personId),
+  ],
+);
+
 export const clinicPatients = pgTable(
   "clinic_patients",
   {
@@ -407,6 +453,8 @@ export const clinicPatients = pgTable(
     primaryVetMemberId: uuid("primary_vet_member_id").references(() => clinicMembers.id, {
       onDelete: "set null",
     }),
+    /** Tutor de clínica cuando la mascota no tiene cuenta de VetBarrio. */
+    clinicOwnerId: uuid("clinic_owner_id"),
     fileNumber: varchar("file_number", { length: 24 }),
     chronicNotes: varchar("chronic_notes", { length: 1000 }),
     status: varchar("status", { length: 16 }).notNull().default("active"),

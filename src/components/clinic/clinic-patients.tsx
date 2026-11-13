@@ -1,8 +1,10 @@
 "use client";
 
-import { ChevronRight, Loader2, PawPrint, Search } from "lucide-react";
+import { ChevronRight, Loader2, PawPrint, Plus, Search, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+
+import { ClinicPatientForm } from "./clinic-patient-form";
 
 type Patient = {
   id: string;
@@ -16,6 +18,8 @@ type Patient = {
   birthDate: string | null;
   birthYear: number | null;
   weightKg: string | null;
+  ownerName: string | null;
+  hasAccount: boolean;
 };
 
 const SPECIES_LABELS: Record<string, string> = {
@@ -48,6 +52,7 @@ export function ClinicPatients({ clinicId, canWrite }: { clinicId: string; canWr
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
+  const [showForm, setShowForm] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -84,13 +89,15 @@ export function ClinicPatients({ clinicId, canWrite }: { clinicId: string; canWr
     return patients.filter(
       (patient) =>
         patient.petName.toLowerCase().includes(term) ||
-        (patient.fileNumber ?? "").toLowerCase().includes(term),
+        (patient.fileNumber ?? "").toLowerCase().includes(term) ||
+        (patient.ownerName ?? "").toLowerCase().includes(term),
     );
   }, [patients, query]);
 
   return (
     <div className="mt-6">
-      <label className="relative block max-w-md">
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="relative block flex-1 min-w-[16rem] max-w-md">
         <span className="sr-only">Buscar paciente</span>
         <Search
           size={16}
@@ -100,11 +107,34 @@ export function ClinicPatients({ clinicId, canWrite }: { clinicId: string; canWr
         <input
           type="search"
           className="field-control field-control-search"
-          placeholder="Buscar por nombre o ficha…"
+          placeholder="Buscar por mascota, tutor o ficha…"
           value={query}
           onChange={(event) => setQuery(event.currentTarget.value)}
         />
-      </label>
+        </label>
+
+        {canWrite ? (
+          <button
+            type="button"
+            onClick={() => setShowForm((open) => !open)}
+            className="button button-primary w-fit"
+          >
+            <Plus size={15} aria-hidden="true" />
+            Nuevo paciente
+          </button>
+        ) : null}
+      </div>
+
+      {showForm ? (
+        <ClinicPatientForm
+          clinicId={clinicId}
+          onCancel={() => setShowForm(false)}
+          onCreated={() => {
+            setShowForm(false);
+            void load();
+          }}
+        />
+      ) : null}
 
       {error ? (
         <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
@@ -123,7 +153,7 @@ export function ClinicPatients({ clinicId, canWrite }: { clinicId: string; canWr
             <PawPrint size={22} className="mx-auto text-[#b8c7c0]" aria-hidden="true" />
             <p className="mt-2">
               {patients.length === 0
-                ? "Todavía no hay pacientes. Se registran cuando un tutor solicita una cita."
+                ? "Todavía no hay pacientes. Usa «Nuevo paciente» para registrar al primero."
                 : "Ningún paciente coincide con tu búsqueda."}
             </p>
           </div>
@@ -132,6 +162,7 @@ export function ClinicPatients({ clinicId, canWrite }: { clinicId: string; canWr
             <thead>
               <tr>
                 <th scope="col">Paciente</th>
+                <th scope="col">Tutor</th>
                 <th scope="col">Especie</th>
                 <th scope="col">Edad</th>
                 <th scope="col">Peso</th>
@@ -143,6 +174,24 @@ export function ClinicPatients({ clinicId, canWrite }: { clinicId: string; canWr
               {filtered.map((patient) => (
                 <tr key={patient.id}>
                   <td className="font-medium">{patient.petName}</td>
+                  <td>
+                    {patient.ownerName ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        {patient.ownerName}
+                        {patient.hasAccount ? null : (
+                          <span
+                            className="text-[#b8c7c0]"
+                            title="Tutor sin cuenta en VetBarrio"
+                            aria-label="Tutor sin cuenta en VetBarrio"
+                          >
+                            <UserRound size={12} aria-hidden="true" />
+                          </span>
+                        )}
+                      </span>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
                   <td>{SPECIES_LABELS[patient.speciesCode] ?? patient.speciesCode}</td>
                   <td>{ageLabel(patient)}</td>
                   <td>{patient.weightKg ? `${Number(patient.weightKg).toFixed(1)} kg` : "—"}</td>
