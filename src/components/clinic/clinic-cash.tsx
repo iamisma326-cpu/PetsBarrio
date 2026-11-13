@@ -16,6 +16,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 
 import { phoneToWhatsAppHref } from "@/lib/identity/phone";
 import { buildShareMessage } from "@/lib/clinic/share-message";
+import { describeOpenCount, describeShareRead } from "@/lib/clinic/share-read";
 
 type Invoice = {
   id: string;
@@ -31,6 +32,8 @@ type Invoice = {
   issuedAt: string;
   voidReason: string | null;
   ownerName: string | null;
+  /** Estado del enlace compartido; `null` si la boleta nunca se compartió. */
+  shareRead: { lastAccessAt: string | null; accessCount: number } | null;
 };
 
 type Expense = {
@@ -101,6 +104,43 @@ const STATUS_LABELS: Record<string, string> = {
   paid: "Pagado",
   void: "Anulado",
 };
+
+/**
+ * Indica si el tutor abrió el enlace de la boleta.
+ *
+ * Mandar una boleta y no saber si llegó es casi lo mismo que no mandarla.
+ * El estado se deriva de `lastAccessAt`, que el servidor actualiza cuando
+ * alguien descarga el PDF por el enlace público.
+ */
+function ShareReadBadge({
+  read,
+}: {
+  read: { lastAccessAt: string | null; accessCount: number };
+}) {
+  const state = describeShareRead(read.lastAccessAt);
+  const extra = describeOpenCount(read.accessCount);
+
+  if (!state.opened) {
+    return (
+      <span
+        className="mt-0.5 block text-[10px] font-normal text-muted"
+        title="El enlace se generó pero nadie lo abrió todavía."
+      >
+        Enlace sin abrir
+      </span>
+    );
+  }
+
+  return (
+    <span
+      className="mt-0.5 block text-[10px] font-normal text-[#1e8449]"
+      title={`El tutor descargó la boleta ${state.label}.`}
+    >
+      Visto {state.label}
+      {extra ? <span className="text-muted"> · {extra}</span> : null}
+    </span>
+  );
+}
 
 /**
  * Fecha de hoy en hora de Lima, no en UTC.
@@ -985,6 +1025,12 @@ export function ClinicCash({
                   <tr key={invoice.id} className="border-t border-[#eef8f2]">
                     <td className="py-2 font-mono text-xs">
                       {invoice.series}-{String(invoice.number).padStart(6, "0")}
+                      {/* Solo se muestra si la boleta se compartió: el
+                          indicador sirve para saber si el tutor llegó a
+                          abrirla, no como adorno de todas las filas. */}
+                      {invoice.shareRead ? (
+                        <ShareReadBadge read={invoice.shareRead} />
+                      ) : null}
                     </td>
                     <td className="py-2">
                       {invoice.petName ?? "—"}

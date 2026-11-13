@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import {
@@ -392,8 +392,43 @@ export async function listInvoices(clinicId: string, from: string, to: string) {
     .orderBy(desc(invoices.issuedAt))
     .limit(200);
 
+  // Estado de lectura de cada enlace compartido. Se agrega aparte y no con un
+  // join en la consulta de arriba: una boleta puede tener varios enlaces
+  // (se reenvía, uno caduca, se genera otro) y un join multiplicaría las
+  // filas de facturas.
+  const invoiceIds = rows.map((row) => row.id);
+  const readByInvoice = new Map<string, { lastAccessAt: Date | null; accessCount: number }>();
+
+  if (invoiceIds.length > 0) {
+    const links = await db
+      .select({
+        invoiceId: invoiceShareLinks.invoiceId,
+        lastAccessAt: invoiceShareLinks.lastAccessAt,
+        accessCount: invoiceShareLinks.accessCount,
+      })
+      .from(invoiceShareLinks)
+      .where(inArray(invoiceShareLinks.invoiceId, invoiceIds));
+
+    for (const link of links) {
+      const current = readByInvoice.get(link.invoiceId);
+      // Interesa el enlace que el tutor sí abrió, no el último generado.
+      const isNewer =
+        !current ||
+        (link.lastAccessAt !== null &&
+          (!current.lastAccessAt || link.lastAccessAt > current.lastAccessAt));
+
+      if (isNewer) {
+        readByInvoice.set(link.invoiceId, {
+          lastAccessAt: link.lastAccessAt,
+          accessCount: Math.max(link.accessCount, current?.accessCount ?? 0),
+        });
+      }
+    }
+  }
+
   return rows.map((row) => ({
     ...row,
+    shareRead: readByInvoice.get(row.id) ?? null,
     ownerPhone: row.ownerPhoneNational
       ? `${row.ownerPhoneCountry ?? "+51"}${row.ownerPhoneNational.replace(/\D/g, "")}`
       : null,
