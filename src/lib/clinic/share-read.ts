@@ -87,3 +87,49 @@ export function describeOpenCount(accessCount: number): string | null {
   if (!Number.isFinite(accessCount) || accessCount < 2) return null;
   return `${accessCount} aperturas`;
 }
+
+/**
+ * Filtro de la caja por estado de lectura de la boleta compartida.
+ *
+ * `all` es el comportamiento de siempre (todo lo del día).
+ */
+export const SHARE_FILTERS = ["all", "unread", "read"] as const;
+
+export type ShareFilter = (typeof SHARE_FILTERS)[number];
+
+export function isShareFilter(value: unknown): value is ShareFilter {
+  return typeof value === "string" && (SHARE_FILTERS as readonly string[]).includes(value);
+}
+
+/**
+ * Clasifica una boleta según si el tutor abrió alguno de sus enlaces.
+ *
+ * Devuelve `null` cuando la boleta no tiene nada que decir sobre lectura:
+ * no se compartió nunca (no hay enlaces) o está anulada (ya no hay nada que
+ * reenviar). Sin enlaces no se puede afirmar que "nadie lo abrió": la boleta
+ * simplemente nunca se mandó.
+ *
+ * La regla es "algún enlace abierto", no "el último enlace generado". Una
+ * boleta que ya se abrió sigue estando abierta aunque después se genere otro
+ * enlace: volver a mandar el mismo documento no lo convierte en no leído.
+ */
+export function classifyShareRead(input: {
+  status: string;
+  share: { lastAccessAt: Date | string | null } | null | undefined;
+}): Exclude<ShareFilter, "all"> | null {
+  if (input.status === "void") return null;
+  if (!input.share) return null;
+  return input.share.lastAccessAt ? "read" : "unread";
+}
+
+/** ¿Esta boleta entra en el filtro pedido? */
+export function matchesShareFilter(
+  input: {
+    status: string;
+    share: { lastAccessAt: Date | string | null } | null | undefined;
+  },
+  filter: ShareFilter,
+): boolean {
+  if (filter === "all") return true;
+  return classifyShareRead(input) === filter;
+}

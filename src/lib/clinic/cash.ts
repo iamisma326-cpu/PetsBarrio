@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import {
@@ -41,6 +41,7 @@ import {
   expectedDrawerCents,
   type ExpenseReason,
 } from "./cash-format";
+import { matchesShareFilter, type ShareFilter } from "./share-read";
 
 export {
   countsForCashDrawer,
@@ -353,7 +354,12 @@ export async function getCashReport(
 }
 
 /** Comprobantes de un rango, con paciente y tutor para poder listarlos. */
-export async function listInvoices(clinicId: string, from: string, to: string) {
+export async function listInvoices(
+  clinicId: string,
+  from: string,
+  to: string,
+  shareFilter: ShareFilter = "all",
+) {
   const ownerPerson = people;
 
   const rows = await db
@@ -426,7 +432,7 @@ export async function listInvoices(clinicId: string, from: string, to: string) {
     }
   }
 
-  return rows.map((row) => ({
+  const list = rows.map((row) => ({
     ...row,
     shareRead: readByInvoice.get(row.id) ?? null,
     ownerPhone: row.ownerPhoneNational
@@ -439,6 +445,44 @@ export async function listInvoices(clinicId: string, from: string, to: string) {
         maternalSurname: row.ownerMaternalSurname ?? "",
       }) || null,
   }));
+
+  // El filtro se aplica sobre las filas ya traídas y con su estado de lectura
+  // resuelto: filtrar en SQL obligaría a repetir aquí la regla de "algún
+  // enlace abierto" y las dos copias se separarían con el tiempo.
+  if (shareFilter === "all") return list;
+  return list.filter((invoice) =>
+    matchesShareFilter({ status: invoice.status, share: invoice.shareRead }, shareFilter),
+  );
+}
+
+/**
+ * Cuántas boletas del día se compartieron y siguen sin abrirse.
+ *
+ * No se deriva de `listInvoices`: esa consulta trae como máximo 200 filas y un
+ * contador que ignora lo que quedó fuera del límite mentiría en silencio. Se
+ * cuenta en la base, con la misma regla que el filtro: la boleta tiene al
+ * menos un enlace, ninguno se abrió y no está anulada.
+ */
+export async function countUnreadShared(clinicId: string, from: string, to: string) {
+  const [row] = await db
+    .select({ total: sql<number>`count(distinct ${invoices.id})` })
+    .from(invoices)
+    .innerJoin(invoiceShareLinks, eq(invoiceShareLinks.invoiceId, invoices.id))
+    .where(
+      and(
+        eq(invoices.clinicId, clinicId),
+        eq(invoiceShareLinks.clinicId, clinicId),
+        ne(invoices.status, "void"),
+        gte(invoices.issuedAt, new Date(`${from}T00:00:00-05:00`)),
+        lte(invoices.issuedAt, new Date(`${to}T23:59:59-05:00`)),
+        sql`not exists (
+          select 1 from invoice_share_links l
+          where l.invoice_id = ${invoices.id} and l.last_access_at is not null
+        )`,
+      ),
+    );
+
+  return Number(row?.total ?? 0);
 }
 
 /** Líneas de un comprobante. */

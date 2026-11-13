@@ -16,7 +16,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 
 import { phoneToWhatsAppHref } from "@/lib/identity/phone";
 import { buildShareMessage } from "@/lib/clinic/share-message";
-import { describeOpenCount, describeShareRead } from "@/lib/clinic/share-read";
+import { describeOpenCount, describeShareRead, type ShareFilter } from "@/lib/clinic/share-read";
 
 type Invoice = {
   id: string;
@@ -105,6 +105,13 @@ const STATUS_LABELS: Record<string, string> = {
   void: "Anulado",
 };
 
+/** Opciones del filtro por lectura del enlace compartido. */
+const SHARE_FILTER_OPTIONS: { value: ShareFilter; label: string }[] = [
+  { value: "all", label: "Todas" },
+  { value: "unread", label: "Sin abrir" },
+  { value: "read", label: "Abiertas" },
+];
+
 /**
  * Indica si el tutor abrió el enlace de la boleta.
  *
@@ -175,6 +182,11 @@ export function ClinicCash({
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [day, setDay] = useState(today);
+  // Filtro por estado de lectura de la boleta compartida. No se filtra en el
+  // cliente: el contador de "sin abrir" tiene que salir de la base, porque la
+  // tabla trae como máximo 200 filas y lo que quede fuera no se vería.
+  const [shareFilter, setShareFilter] = useState<ShareFilter>("all");
+  const [unreadCount, setUnreadCount] = useState(0);
   const [showCharge, setShowCharge] = useState(false);
   const [emitAsPending, setEmitAsPending] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -199,7 +211,9 @@ export function ClinicCash({
     setError("");
     try {
       const [invoiceRes, sessionRes, productRes] = await Promise.all([
-        fetch(`/api/clinics/${clinicId}/invoices?from=${day}&to=${day}`, { cache: "no-store" }),
+        fetch(`/api/clinics/${clinicId}/invoices?from=${day}&to=${day}&filter=${shareFilter}`, {
+          cache: "no-store",
+        }),
         fetch(`/api/clinics/${clinicId}/cash-sessions?from=${day}&to=${day}`, { cache: "no-store" }),
         fetch(`/api/clinics/${clinicId}/products`, { cache: "no-store" }),
       ]);
@@ -215,6 +229,7 @@ export function ClinicCash({
         return;
       }
       setInvoices(invoiceData.invoices ?? []);
+      setUnreadCount(invoiceData.unreadCount ?? 0);
       setOpenSession(invoiceData.openSession ?? null);
 
       if (sessionRes.ok) {
@@ -227,7 +242,7 @@ export function ClinicCash({
     } finally {
       setLoading(false);
     }
-  }, [clinicId, day]);
+  }, [clinicId, day, shareFilter]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
@@ -590,6 +605,31 @@ export function ClinicCash({
               className="field-control w-auto"
             />
           </label>
+        </div>
+
+        {/* Si el tutor abrió la boleta no basta verlo fila por fila: hay que
+            poder encontrar rápido cuáles siguen sin abrirse, que son las que
+            necesitan un reenvío. El contador va en la etiqueta y no se oculta
+            en cero: "Sin abrir (0)" también es información. */}
+        <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar por estado del enlace">
+          {SHARE_FILTER_OPTIONS.map((option) => {
+            const active = shareFilter === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setShareFilter(option.value)}
+                className={
+                  active
+                    ? "rounded-full bg-[#2e9e5d] px-3 py-1 text-xs font-semibold text-white"
+                    : "rounded-full border border-[#d2eadc] px-3 py-1 text-xs font-semibold text-[#536159] hover:border-[#bddfcb] hover:bg-white"
+                }
+              >
+                {option.value === "unread" ? `Sin abrir (${unreadCount})` : option.label}
+              </button>
+            );
+          })}
         </div>
 
         {openSession ? (
@@ -1004,8 +1044,14 @@ export function ClinicCash({
         {loading ? (
           <p className="mt-4 text-sm text-muted">Cargando…</p>
         ) : invoices.length === 0 ? (
+          // Un filtro vacío no es "no hay cobros": es una buena noticia
+          // distinta y merece su propio texto.
           <p className="mt-4 text-sm text-muted">
-            No hay cobros registrados para el {new Date(`${day}T12:00:00`).toLocaleDateString("es-PE")}.
+            {shareFilter === "unread"
+              ? "Todas las boletas compartidas de este día fueron abiertas."
+              : shareFilter === "read"
+                ? "Ningún tutor abrió todavía una boleta compartida este día."
+                : `No hay cobros registrados para el ${new Date(`${day}T12:00:00`).toLocaleDateString("es-PE")}.`}
           </p>
         ) : (
           <div className="mt-4 overflow-x-auto">

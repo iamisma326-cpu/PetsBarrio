@@ -4,7 +4,13 @@ import { db } from "@/db/client";
 import { invoiceLines, invoices } from "@/db/schema";
 import { auth } from "@/lib/auth/server";
 import { canManageCash, getClinicAccess } from "@/lib/clinic/access";
-import { getOpenSession, listInvoices, nextInvoiceNumber } from "@/lib/clinic/cash";
+import {
+  countUnreadShared,
+  getOpenSession,
+  listInvoices,
+  nextInvoiceNumber,
+} from "@/lib/clinic/cash";
+import { isShareFilter, type ShareFilter } from "@/lib/clinic/share-read";
 import { discountStockForInvoice, findProductForClinic } from "@/lib/clinic/inventory";
 import { createInvoiceSchema } from "@/lib/validation/clinic";
 
@@ -47,13 +53,23 @@ export async function GET(
     return NextResponse.json({ error: "No tienes acceso a esta clínica." }, { status: 403 });
   }
 
-  const { from, to } = resolveRange(new URL(request.url));
-  const [list, openSession] = await Promise.all([
-    listInvoices(clinicId, from, to),
+  const url = new URL(request.url);
+  const { from, to } = resolveRange(url);
+
+  // Un filtro inválido no rompe la pantalla: se cae en "todas", que es lo
+  // que la caja mostraba antes de que existiera el selector.
+  const rawFilter = url.searchParams.get("filter");
+  const filter: ShareFilter = isShareFilter(rawFilter) ? rawFilter : "all";
+
+  const [list, openSession, unreadCount] = await Promise.all([
+    listInvoices(clinicId, from, to, filter),
     getOpenSession(clinicId),
+    // El contador sale de la base, no de la lista: la lista tiene un límite
+    // de filas y el día que cambie, el número mentiría sin avisar.
+    countUnreadShared(clinicId, from, to),
   ]);
 
-  return NextResponse.json({ invoices: list, range: { from, to }, openSession });
+  return NextResponse.json({ invoices: list, range: { from, to }, openSession, unreadCount, filter });
 }
 
 /**
