@@ -925,3 +925,36 @@ export const invoiceLines = pgTable(
     check("invoice_lines_price_not_negative", sql`${table.unitPriceCents} >= 0`),
   ],
 );
+
+/**
+ * Enlaces públicos de boleta.
+ *
+ * El tutor abre el link desde WhatsApp sin cuenta, así que el token es un
+ * secreto: por eso se guarda su hash y no el token en claro.
+ */
+export const invoiceShareLinks = pgTable(
+  "invoice_share_links",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    invoiceId: uuid("invoice_id")
+      .notNull()
+      .references(() => invoices.id, { onDelete: "cascade" }),
+    tokenHash: varchar("token_hash", { length: 64 }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdByMemberId: uuid("created_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    accessCount: integer("access_count").notNull().default(0),
+    lastAccessAt: timestamp("last_access_at", { withTimezone: true }),
+  },
+  (table) => [
+    unique("invoice_share_links_token_unique").on(table.tokenHash),
+    index("invoice_share_links_token_idx").on(table.tokenHash),
+    index("invoice_share_links_invoice_idx").on(table.invoiceId),
+    check("invoice_share_links_access_count_valid", sql`${table.accessCount} >= 0`),
+  ],
+);

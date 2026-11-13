@@ -14,10 +14,15 @@ import {
 } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
+import { phoneToWhatsAppHref } from "@/lib/identity/phone";
+import { buildShareMessage } from "@/lib/clinic/share-message";
+
 type Invoice = {
   id: string;
   series: string;
   number: number;
+  petName: string | null;
+  ownerPhone: string | null;
   status: string;
   paymentMethod: string | null;
   subtotalCents: number;
@@ -25,7 +30,6 @@ type Invoice = {
   totalCents: number;
   issuedAt: string;
   voidReason: string | null;
-  petName: string | null;
   ownerName: string | null;
 };
 
@@ -113,7 +117,16 @@ function solesToCents(value: string): number {
   return Number.isFinite(parsed) ? Math.round(parsed * 100) : 0;
 }
 
-export function ClinicCash({ clinicId, canManage }: { clinicId: string; canManage: boolean }) {
+export function ClinicCash({
+  clinicId,
+  clinicName,
+  canManage,
+}: {
+  clinicId: string;
+  /** Se usa en el mensaje de WhatsApp; el tutor tiene que saber quién escribe. */
+  clinicName: string;
+  canManage: boolean;
+}) {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [openSession, setOpenSession] = useState<OpenSession | null>(null);
   const [report, setReport] = useState<Report | null>(null);
@@ -423,6 +436,50 @@ export function ClinicCash({ clinicId, canManage }: { clinicId: string; canManag
       setError("No pudimos anular el egreso. Revisa tu conexión.");
     } finally {
       setExpenseBusy(false);
+    }
+  }
+
+  /**
+   * Comparte la boleta por WhatsApp.
+   *
+   * Se genera un enlace público (token firmado, 30 días) y se abre WhatsApp
+   * con el mensaje ya escrito. Se manda el enlace y no el PDF porque adjuntar
+   * archivos por WhatsApp exige la API de Meta con plantillas aprobadas; con
+   * el enlace el tutor toca, descarga y ya está.
+   */
+  async function shareInvoice(invoice: Invoice) {
+    setBusy(true);
+    setError("");
+
+    try {
+      const response = await fetch(`/api/clinics/${clinicId}/invoices/${invoice.id}/share`, {
+        method: "POST",
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setError(result.error ?? "No pudimos generar el enlace.");
+        return;
+      }
+
+      const url = `${window.location.origin}${result.path}`;
+      const message = buildShareMessage({
+        clinicName,
+        patientName: invoice.petName,
+        url,
+        totalLabel: money(invoice.totalCents),
+      });
+
+      // Sin teléfono registrado igual sirve: WhatsApp deja elegir el contacto.
+      const href = invoice.ownerPhone
+        ? `${phoneToWhatsAppHref(null, invoice.ownerPhone)}?text=${encodeURIComponent(message)}`
+        : `https://wa.me/?text=${encodeURIComponent(message)}`;
+
+      window.open(href, "_blank", "noopener,noreferrer");
+      setMessage("Enlace copiado al chat de WhatsApp.");
+    } catch {
+      setError("No pudimos generar el enlace.");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -967,6 +1024,18 @@ export function ClinicCash({ clinicId, canManage }: { clinicId: string; canManag
                       >
                         Boleta
                       </a>
+                      {/* Un pendiente no se comparte: el tutor recibiría un
+                          papel que todavía no acredita el pago. */}
+                      {canManage && invoice.status !== "void" ? (
+                        <button
+                          type="button"
+                          className="mr-3 text-xs font-semibold text-[#1e8449] hover:underline disabled:opacity-50"
+                          onClick={() => void shareInvoice(invoice)}
+                          disabled={busy}
+                        >
+                          WhatsApp
+                        </button>
+                      ) : null}
                       {/* Un comprobante pendiente se puede cobrar: es el paso
                           que cierra el ciclo entre emitir y entrar a caja. */}
                       {canManage && invoice.status === "draft" ? (

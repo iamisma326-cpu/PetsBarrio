@@ -11,6 +11,9 @@ export default auth.middleware({
     "/proyecto",
     "/mascotas-perdidas",
     "/demo",
+    // Boleta pública por enlace. La autorización es el token, no la sesión:
+    // el tutor la abre desde WhatsApp y puede no tener cuenta.
+    "/b",
     "/api/lost-found",
     "/api/clinics/directory",
     // Catálogo de especies y razas: datos de referencia, sin información personal.

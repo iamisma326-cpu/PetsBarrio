@@ -124,6 +124,11 @@ export default function DemoPage() {
             },
             {
               icon: Clock,
+              title: "Compartir la boleta por WhatsApp",
+              body: "En la lista de cobros, «WhatsApp» genera un enlace público de 30 días. El tutor lo abre sin cuenta y el PDF se descarga solo.",
+            },
+            {
+              icon: Clock,
               title: "Cerrar y arquear la caja",
               body: "Al cerrar el turno el sistema compara lo contado con lo esperado y muestra la diferencia.",
             },

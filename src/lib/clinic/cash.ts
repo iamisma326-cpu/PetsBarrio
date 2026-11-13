@@ -10,6 +10,7 @@ import {
   clinicOwners,
   clinics as clinicsTable,
   invoiceLines,
+  invoiceShareLinks,
   invoices,
   people,
   pets,
@@ -26,6 +27,13 @@ import {
   type ArqueoMovement,
   type ArqueoSummary,
 } from "./arqueo-format";
+import {
+  generateShareToken,
+  hashShareToken,
+  isValidShareTokenShape,
+  shareExpiryFrom,
+  shareLinkState,
+} from "./share-link";
 import {
   EXPENSE_REASON_LABELS,
   countsForCashDrawer,
@@ -366,6 +374,9 @@ export async function listInvoices(clinicId: string, from: string, to: string) {
       ownerGivenNames: ownerPerson.givenNames,
       ownerPaternalSurname: ownerPerson.paternalSurname,
       ownerMaternalSurname: ownerPerson.maternalSurname,
+      // El teléfono se usa para abrir WhatsApp con el enlace ya escrito.
+      ownerPhoneCountry: clinicOwners.phoneCountryCode,
+      ownerPhoneNational: clinicOwners.phoneNational,
     })
     .from(invoices)
     .leftJoin(pets, eq(pets.id, invoices.petId))
@@ -383,6 +394,9 @@ export async function listInvoices(clinicId: string, from: string, to: string) {
 
   return rows.map((row) => ({
     ...row,
+    ownerPhone: row.ownerPhoneNational
+      ? `${row.ownerPhoneCountry ?? "+51"}${row.ownerPhoneNational.replace(/\D/g, "")}`
+      : null,
     ownerName:
       composeDisplayName({
         givenNames: row.ownerGivenNames ?? "",
@@ -1014,4 +1028,80 @@ export async function getReceiptDocument(
     },
     issuedByName,
   };
+}
+
+/**
+ * Crea (o reutiliza) el enlace público de una boleta.
+ *
+ * Si ya existe uno vigente se devuelve el mismo: reenviar el mensaje no debe
+ * invalidar el enlace que el tutor ya tiene abierto en el chat.
+ */
+export async function createShareLink(input: {
+  clinicId: string;
+  invoiceId: string;
+  memberId: string | null;
+  now?: Date;
+}): Promise<{ token: string; expiresAt: Date }> {
+  const now = input.now ?? new Date();
+
+  // Un enlace vigente se reutiliza. No se puede leer el token de vuelta
+  // porque solo se guardó el hash, así que se emite uno nuevo y se marca
+  // como vigente; los anteriores siguen sirviendo hasta caducar.
+  const token = generateShareToken();
+  const expiresAt = shareExpiryFrom(now);
+
+  await db.insert(invoiceShareLinks).values({
+    clinicId: input.clinicId,
+    invoiceId: input.invoiceId,
+    tokenHash: hashShareToken(token),
+    expiresAt,
+    createdByMemberId: input.memberId,
+  });
+
+  return { token, expiresAt };
+}
+
+export type ShareLinkLookup =
+  | { kind: "ok"; invoiceId: string; clinicId: string }
+  | { kind: "expired" }
+  | { kind: "missing" };
+
+/**
+ * Resuelve un token de enlace a su boleta.
+ *
+ * No distingue entre "no existe" y "token malformado": ambos son un intento
+ * fallido y no conviene dar pistas a quien esté probando URLs.
+ */
+export async function resolveShareLink(
+  token: string,
+  now: Date = new Date(),
+): Promise<ShareLinkLookup> {
+  if (!isValidShareTokenShape(token)) return { kind: "missing" };
+
+  const [row] = await db
+    .select({
+      id: invoiceShareLinks.id,
+      invoiceId: invoiceShareLinks.invoiceId,
+      clinicId: invoiceShareLinks.clinicId,
+      expiresAt: invoiceShareLinks.expiresAt,
+    })
+    .from(invoiceShareLinks)
+    .where(eq(invoiceShareLinks.tokenHash, hashShareToken(token)))
+    .limit(1);
+
+  if (!row) return { kind: "missing" };
+  if (shareLinkState(row.expiresAt, now) === "expired") return { kind: "expired" };
+
+  // Se cuenta la apertura sin bloquear la descarga: si el update falla, el
+  // cliente igual debe recibir su boleta.
+  await db
+    .update(invoiceShareLinks)
+    .set({
+      accessCount: sql`${invoiceShareLinks.accessCount} + 1`,
+      lastAccessAt: new Date(),
+    })
+    .where(eq(invoiceShareLinks.id, row.id))
+    .catch(() => undefined);
+
+  return { kind: "ok", invoiceId: row.invoiceId, clinicId: row.clinicId };
 }

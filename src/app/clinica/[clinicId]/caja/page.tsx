@@ -33,7 +33,11 @@ export default async function ClinicCashPage({ params }: PageProps<"/clinica/[cl
             Registra los cobros del día y revisa lo que queda pendiente.
           </p>
         </div>
-        <ClinicCash clinicId={clinicId} canManage={canManageCash(access.role)} />
+        <ClinicCash
+          clinicId={clinicId}
+          clinicName={access.clinicName}
+          canManage={canManageCash(access.role)}
+        />
       </section>
     </main>
   );
