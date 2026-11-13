@@ -7,13 +7,19 @@ import { useState } from "react";
 
 import { ContextSwitcher, type ClinicOption } from "@/components/context-switcher";
 import { authClient } from "@/lib/auth/client";
+import { canManageCash } from "@/lib/clinic/roles";
 
-const TABS = [
+type Tab = { segment: string; label: string; adminOnly?: boolean };
+
+const TABS: Tab[] = [
   { segment: "", label: "Resumen" },
   { segment: "/citas", label: "Citas" },
   { segment: "/pacientes", label: "Pacientes" },
   { segment: "/inventario", label: "Inventario" },
   { segment: "/caja", label: "Caja" },
+  // Reportes va después de Caja: es el análisis de lo que se cobró. Solo la
+  // administración los ve, porque son las cifras del negocio.
+  { segment: "/reportes", label: "Reportes", adminOnly: true },
   { segment: "/ajustes", label: "Ajustes" },
 ];
 
@@ -77,7 +83,7 @@ export function ClinicHeader({
         </div>
 
         <nav className="clinic-tabs" aria-label="Secciones de la clínica">
-          {TABS.map((tab) => {
+          {TABS.filter((tab) => !tab.adminOnly || canManageCash(role)).map((tab) => {
             const href = `${base}${tab.segment}`;
             const active = tab.segment === "" ? pathname === base : pathname.startsWith(href);
             return (

@@ -10,10 +10,14 @@ import { composeDisplayName } from "@/lib/identity/names";
 export type ClinicRole = "owner" | "vet" | "assistant" | "reception";
 
 /** Roles que pueden registrar historia clínica. */
-const CLINICAL_ROLES: ClinicRole[] = ["owner", "vet"];
+// Las reglas viven en `roles.ts` para que el cliente pueda usarlas sin
+// cargar `server-only`. Aquí solo se reexportan.
+import { canManageCash } from "./roles";
+
+export { ADMIN_ROLES, canManageCash, canWriteClinicalRecords, CLINICAL_ROLES } from "./roles";
 
 /** Roles que pueden administrar la clínica, personal y precios. */
-const ADMIN_ROLES: ClinicRole[] = ["owner"];
+
 
 export type ClinicAccess = {
   clinicId: string;
@@ -136,16 +140,8 @@ export async function listUserClinics(userId: string): Promise<ClinicAccess[]> {
 }
 
 /** Cobrar y abrir/cerrar caja mueve dinero: solo administración. */
-export function canManageCash(role: ClinicRole): boolean {
-  return ADMIN_ROLES.includes(role);
-}
-
-export function canWriteClinicalRecords(role: ClinicRole): boolean {
-  return CLINICAL_ROLES.includes(role);
-}
-
 export function canAdministerClinic(role: ClinicRole): boolean {
-  return ADMIN_ROLES.includes(role);
+  return canManageCash(role);
 }
 
 /**
