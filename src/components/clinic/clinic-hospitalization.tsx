@@ -82,10 +82,27 @@ type Signo = {
   notas: string | null;
 };
 
+type Tratamiento = {
+  id: string;
+  registradoAt: string;
+  detalle: string;
+  serviceId: string | null;
+  serviceName: string | null;
+};
+
+type NotaTurno = {
+  id: string;
+  registradoAt: string;
+  titulo: string | null;
+  cuerpo: string;
+};
+
 export type DetalleInternamiento = Internamiento & {
   evoluciones: Evolucion[];
   fluidos: Fluido[];
   signos: Signo[];
+  tratamientos: Tratamiento[];
+  notasTurno: NotaTurno[];
 };
 
 const fechaHora = new Intl.DateTimeFormat("es-PE", {
@@ -431,7 +448,9 @@ type DetalleProps = {
 };
 
 function DetalleInternamientoView({ clinicId, canWrite, detalle, onBack, onReload }: DetalleProps) {
-  const [panel, setPanel] = useState<"constantes" | "fluidos" | "signos">("constantes");
+  const [panel, setPanel] = useState<"constantes" | "fluidos" | "signos" | "tratamientos">(
+    "constantes",
+  );
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
@@ -561,6 +580,13 @@ function DetalleInternamientoView({ clinicId, canWrite, detalle, onBack, onReloa
           >
             Signos clínicos
           </button>
+          <button
+            type="button"
+            className={`clinic-tab ${panel === "tratamientos" ? "clinic-tab-active" : ""}`}
+            onClick={() => setPanel("tratamientos")}
+          >
+            Tratamientos y notas
+          </button>
         </div>
       ) : null}
 
@@ -573,7 +599,15 @@ function DetalleInternamientoView({ clinicId, canWrite, detalle, onBack, onReloa
       {abierto && canWrite && panel === "signos" ? (
         <FormSignos enviando={guardando} onSubmit={enviar} />
       ) : null}
+      {abierto && canWrite && panel === "tratamientos" ? (
+        <>
+          <FormTratamiento clinicId={clinicId} enviando={guardando} onSubmit={enviar} />
+          <FormNota enviando={guardando} onSubmit={enviar} />
+        </>
+      ) : null}
 
+      <TablaTratamientos tratamientos={detalle.tratamientos} />
+      <TablaNotas notas={detalle.notasTurno} />
       <TablaConstantes evoluciones={detalle.evoluciones} />
       <TablaFluidos fluidos={detalle.fluidos} />
       <TablaSignos signos={detalle.signos} />
@@ -1078,6 +1112,184 @@ function TablaSignos({ signos }: { signos: Signo[] }) {
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+function FormTratamiento({
+  clinicId,
+  enviando,
+  onSubmit,
+}: {
+  clinicId: string;
+  enviando: boolean;
+  onSubmit: (payload: Record<string, unknown>) => Promise<void>;
+}) {
+  const [servicios, setServicios] = useState<{ id: string; name: string; category: string }[]>([]);
+  const [serviceId, setServiceId] = useState("");
+  const [detalle, setDetalle] = useState("");
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      void (async () => {
+        const res = await fetch(`/api/clinics/${clinicId}/services`, { cache: "no-store" });
+        const body = await res.json().catch(() => ({}));
+        setServicios(body.services ?? []);
+      })();
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [clinicId]);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    await onSubmit({ action: "tratamiento", serviceId: serviceId || null, detalle });
+    setDetalle("");
+    setServiceId("");
+  }
+
+  return (
+    <form onSubmit={submit} className="form-card space-y-3">
+      <p className="font-semibold">Tratamiento administrado</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Servicio (opcional)" hint="Si no está tarifado, déjalo vacío.">
+          <select
+            className={inputClass}
+            value={serviceId}
+            onChange={(event) => setServiceId(event.target.value)}
+          >
+            <option value="">Sin servicio del catálogo</option>
+            {servicios.map((servicio) => (
+              <option key={servicio.id} value={servicio.id}>
+                {servicio.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Detalle" hint="Qué y cuánto: es lo que se lee en la ronda.">
+          <input
+            className={inputClass}
+            value={detalle}
+            onChange={(event) => setDetalle(event.target.value)}
+            placeholder="Metoclopramida 0.5 mg/kg IV"
+            required
+            minLength={2}
+          />
+        </Field>
+      </div>
+      <button type="submit" className="btn btn-primary" disabled={enviando || detalle.trim().length < 2}>
+        {enviando ? "Guardando…" : "Registrar tratamiento"}
+      </button>
+    </form>
+  );
+}
+
+function FormNota({
+  enviando,
+  onSubmit,
+}: {
+  enviando: boolean;
+  onSubmit: (payload: Record<string, unknown>) => Promise<void>;
+}) {
+  const [titulo, setTitulo] = useState("");
+  const [cuerpo, setCuerpo] = useState("");
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    await onSubmit({ action: "nota", titulo: titulo || null, cuerpo });
+    setTitulo("");
+    setCuerpo("");
+  }
+
+  return (
+    <form onSubmit={submit} className="form-card space-y-3">
+      <p className="font-semibold">Nota de turno</p>
+      <Field label="Título (opcional)">
+        <input
+          className={inputClass}
+          value={titulo}
+          onChange={(event) => setTitulo(event.target.value)}
+          placeholder="Turno noche"
+        />
+      </Field>
+      <Field label="Nota">
+        <textarea
+          className={inputClass}
+          rows={3}
+          value={cuerpo}
+          onChange={(event) => setCuerpo(event.target.value)}
+          placeholder="Durmió bien. Comió a las 6. Sin vómitos."
+          required
+          minLength={2}
+        />
+      </Field>
+      <button type="submit" className="btn btn-primary" disabled={enviando || cuerpo.trim().length < 2}>
+        {enviando ? "Guardando…" : "Registrar nota"}
+      </button>
+    </form>
+  );
+}
+
+function TablaTratamientos({ tratamientos }: { tratamientos: Tratamiento[] }) {
+  if (tratamientos.length === 0) {
+    return (
+      <div className="form-card">
+        <p className="font-semibold">Tratamientos</p>
+        <p className="mt-1 text-sm text-muted">No se registró ningún tratamiento.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="form-card">
+      <p className="font-semibold">Tratamientos</p>
+      <div className="mt-2 clinic-table-wrap overflow-x-auto">
+        <table className="clinic-table">
+          <thead>
+            <tr>
+              <th className="text-left">Hora</th>
+              <th className="text-left">Detalle</th>
+              <th className="text-left">Servicio</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tratamientos.map((item) => (
+              <tr key={item.id}>
+                <td className="whitespace-nowrap">{formatFecha(item.registradoAt)}</td>
+                <td>{item.detalle}</td>
+                <td>{item.serviceName ?? "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function TablaNotas({ notas }: { notas: NotaTurno[] }) {
+  if (notas.length === 0) {
+    return (
+      <div className="form-card">
+        <p className="font-semibold">Notas de turno</p>
+        <p className="mt-1 text-sm text-muted">Sin notas registradas.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="form-card">
+      <p className="font-semibold">Notas de turno</p>
+      <ul className="mt-2 space-y-2">
+        {notas.map((item) => (
+          <li key={item.id} className="rounded-xl bg-surface-2 px-3 py-2">
+            <p className="flex flex-wrap items-baseline gap-2 text-xs text-muted">
+              <span>{formatFecha(item.registradoAt)}</span>
+              {item.titulo ? <span className="font-semibold">{item.titulo}</span> : null}
+            </p>
+            <p className="mt-1 whitespace-pre-line text-sm">{item.cuerpo}</p>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

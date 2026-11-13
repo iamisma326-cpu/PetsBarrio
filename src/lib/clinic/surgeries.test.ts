@@ -6,6 +6,8 @@ import {
   esAbierta,
   minutosHasta,
   preparacionSugerida,
+  procedimientoEnCatalogo,
+  serviciosDeCirugia,
   sinCerrar,
   type SurgeryStatus,
 } from "./surgeries";
@@ -111,5 +113,51 @@ describe("sinCerrar", () => {
 
   it("una cancelada tampoco", () => {
     expect(sinCerrar("cancelada", "2026-03-01T10:00:00Z", "2026-03-02T10:00:00Z")).toBe(false);
+  });
+});
+
+describe("serviciosDeCirugia", () => {
+  const servicios = [
+    { id: "1", name: "Quirófano", category: "cirugia", priceCents: 15000 },
+    { id: "2", name: "Anestesia general", category: "cirugia", priceCents: 8000 },
+    { id: "3", name: "Consulta general", category: "consulta", priceCents: 6000 },
+    { id: "4", name: "Vacuna", category: "vacunacion", priceCents: 4500 },
+  ];
+
+  it("deja solo los servicios de cirugía", () => {
+    const resultado = serviciosDeCirugia(servicios);
+    expect(resultado).toHaveLength(2);
+    expect(resultado.map((s) => s.name)).toEqual(["Quirófano", "Anestesia general"]);
+  });
+
+  it("sin servicios de cirugía devuelve vacío", () => {
+    expect(serviciosDeCirugia([servicios[2]])).toEqual([]);
+  });
+});
+
+describe("procedimientoEnCatalogo", () => {
+  const servicios = [
+    { id: "1", name: "Limpieza dental", category: "cirugia", priceCents: 18000 },
+    { id: "2", name: "Esterilización", category: "cirugia", priceCents: 25000 },
+  ];
+
+  it("encuentra el servicio aunque cambien mayúsculas", () => {
+    expect(procedimientoEnCatalogo("LIMPIEZA DENTAL", servicios)?.id).toBe("1");
+  });
+
+  it("encuentra aunque el veterinario no ponga tildes", () => {
+    expect(procedimientoEnCatalogo("esterilizacion", servicios)?.id).toBe("2");
+  });
+
+  it("ignora los signos de puntuación de más", () => {
+    expect(procedimientoEnCatalogo("Limpieza  dental.", servicios)?.id).toBe("1");
+  });
+
+  it("no inventa coincidencias parciales", () => {
+    expect(procedimientoEnCatalogo("Limpieza", servicios)).toBeNull();
+  });
+
+  it("sin nombre no hay coincidencia", () => {
+    expect(procedimientoEnCatalogo("", servicios)).toBeNull();
   });
 });

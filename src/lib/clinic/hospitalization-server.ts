@@ -6,9 +6,12 @@ import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db/client";
 import {
   clinicMembers,
+  clinicServices,
   internamientoEvoluciones,
   internamientoFluidos,
+  internamientoNotas,
   internamientoSignos,
+  internamientoTratamientos,
   internamientos,
   people,
   pets,
@@ -167,7 +170,7 @@ export async function getInternamiento(clinicId: string, id: string) {
 
   if (!row) return null;
 
-  const [evoluciones, fluidos, signos] = await Promise.all([
+  const [evoluciones, fluidos, signos, tratamientos, notas] = await Promise.all([
     db
       .select()
       .from(internamientoEvoluciones)
@@ -185,6 +188,25 @@ export async function getInternamiento(clinicId: string, id: string) {
       .from(internamientoSignos)
       .where(eq(internamientoSignos.internamientoId, id))
       .orderBy(desc(internamientoSignos.registradoAt))
+      .limit(200),
+    db
+      .select({
+        id: internamientoTratamientos.id,
+        registradoAt: internamientoTratamientos.registradoAt,
+        detalle: internamientoTratamientos.detalle,
+        serviceId: internamientoTratamientos.serviceId,
+        serviceName: clinicServices.name,
+      })
+      .from(internamientoTratamientos)
+      .leftJoin(clinicServices, eq(clinicServices.id, internamientoTratamientos.serviceId))
+      .where(eq(internamientoTratamientos.internamientoId, id))
+      .orderBy(desc(internamientoTratamientos.registradoAt))
+      .limit(200),
+    db
+      .select()
+      .from(internamientoNotas)
+      .where(eq(internamientoNotas.internamientoId, id))
+      .orderBy(desc(internamientoNotas.registradoAt))
       .limit(200),
   ]);
 
@@ -231,6 +253,22 @@ export async function getInternamiento(clinicId: string, id: string) {
       goteoGttMin: item.goteoGttMin,
       duracionHoras: item.duracionHoras ? Number(item.duracionHoras) : null,
       aditivos: item.aditivos,
+    })),
+    tratamientos: tratamientos.map((item) => ({
+      id: item.id,
+      registradoAt: item.registradoAt.toISOString(),
+      detalle: item.detalle,
+      serviceId: item.serviceId,
+      serviceName: item.serviceName,
+    })),
+    // Se llama `notasTurno` y no `notas` porque `notas` ya es el campo libre
+    // de cabecera del internamiento: dos cosas distintas con el mismo nombre
+    // se pisan al construir el objeto.
+    notasTurno: notas.map((item) => ({
+      id: item.id,
+      registradoAt: item.registradoAt.toISOString(),
+      titulo: item.titulo,
+      cuerpo: item.cuerpo,
     })),
     signos: signos.map((item) => ({
       id: item.id,
@@ -453,4 +491,78 @@ export async function listActivePets(clinicId: string) {
     .where(and(eq(internamientos.clinicId, clinicId), eq(internamientos.estado, "activo")))
     .orderBy(asc(pets.name))
     .limit(200);
+}
+
+/** Registra un tratamiento administrado. */
+export async function addTratamiento(input: {
+  clinicId: string;
+  internamientoId: string;
+  memberId: string | null;
+  serviceId: string | null;
+  detalle: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!(await belongsToClinic(input.clinicId, input.internamientoId))) {
+    return { ok: false, error: "Ese internamiento no pertenece a esta clínica." };
+  }
+
+  // Se valida aquí y no solo en la base para devolver un mensaje legible: la
+  // restricción CHECK lanzaría una excepción de Postgres que el usuario no
+  // sabría interpretar.
+  if (input.detalle.trim().length < 2) {
+    return { ok: false, error: "El detalle del tratamiento es demasiado corto." };
+  }
+
+  // Si viene un servicio del catálogo se comprueba que sea de esta clínica:
+  // sin esto, un id ajeno dejaría el tratamiento apuntando a un servicio que
+  // el usuario no puede ver.
+  if (input.serviceId) {
+    const [servicio] = await db
+      .select({ id: clinicServices.id })
+      .from(clinicServices)
+      .where(
+        and(
+          eq(clinicServices.id, input.serviceId),
+          eq(clinicServices.clinicId, input.clinicId),
+        ),
+      )
+      .limit(1);
+    if (!servicio) {
+      return { ok: false, error: "Ese servicio no pertenece a esta clínica." };
+    }
+  }
+
+  await db.insert(internamientoTratamientos).values({
+    internamientoId: input.internamientoId,
+    serviceId: input.serviceId,
+    detalle: input.detalle,
+    createdByMemberId: input.memberId,
+  });
+
+  return { ok: true };
+}
+
+/** Registra una nota de evolución. */
+export async function addNota(input: {
+  clinicId: string;
+  internamientoId: string;
+  memberId: string | null;
+  titulo: string | null;
+  cuerpo: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!(await belongsToClinic(input.clinicId, input.internamientoId))) {
+    return { ok: false, error: "Ese internamiento no pertenece a esta clínica." };
+  }
+
+  if (input.cuerpo.trim().length < 2) {
+    return { ok: false, error: "La nota es demasiado corta." };
+  }
+
+  await db.insert(internamientoNotas).values({
+    internamientoId: input.internamientoId,
+    titulo: input.titulo,
+    cuerpo: input.cuerpo,
+    createdByMemberId: input.memberId,
+  });
+
+  return { ok: true };
 }

@@ -130,3 +130,52 @@ export function sinCerrar(status: SurgeryStatus, scheduledAt: string, ahora: str
   if (!esAbierta(status)) return false;
   return minutosHasta(scheduledAt, ahora) < 0;
 }
+
+/**
+ * Servicios del catálogo que corresponden a un acto quirúrgico.
+ *
+ * Al programar una cirugía se ofrecen para cargarlos de una vez: el quirófano
+ * y la anestesia se cobran casi siempre junto al procedimiento, y buscarlos a
+ * mano en el selector cada vez es donde se olvidan.
+ *
+ * Se filtra por categoría y no por nombre porque los nombres los escribe cada
+ * clínica a su manera ("Quirófano", "Sala de operaciones", "Cirugía mayor").
+ */
+export type ServicioCobrable = {
+  id: string;
+  name: string;
+  category: string;
+  priceCents: number;
+};
+
+export function serviciosDeCirugia(servicios: ServicioCobrable[]): ServicioCobrable[] {
+  return servicios.filter((servicio) => servicio.category === "cirugia");
+}
+
+/**
+ * Si el nombre del procedimiento coincide con un servicio del catálogo.
+ *
+ * Se compara sin distinguir mayúsculas ni tildes porque el catálogo y lo que
+ * teclea el veterinario rara vez coinciden carácter a carácter, y una
+ * coincidencia exacta que no se ve es peor que ninguna.
+ */
+function normalizar(texto: string): string {
+  return texto
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9 ]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function procedimientoEnCatalogo(
+  procedureName: string,
+  servicios: ServicioCobrable[],
+): ServicioCobrable | null {
+  const buscado = normalizar(procedureName);
+  if (!buscado) return null;
+  return (
+    servicios.find((servicio) => normalizar(servicio.name) === buscado) ?? null
+  );
+}

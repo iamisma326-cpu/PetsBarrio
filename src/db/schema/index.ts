@@ -776,6 +776,55 @@ export const internamientoSignos = pgTable(
  * veterinario pide "hemograma + bioquímica" en el mismo envío y espera un solo
  * resultado.
  */
+/** Tratamientos administrados durante el internamiento. */
+export const internamientoTratamientos = pgTable(
+  "internamiento_tratamientos",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    internamientoId: uuid("internamiento_id")
+      .notNull()
+      .references(() => internamientos.id, { onDelete: "cascade" }),
+    registradoAt: timestamp("registrado_at", { withTimezone: true }).notNull().defaultNow(),
+    // Vínculo al catálogo cuando el tratamiento es un servicio de la clínica.
+    // Opcional: muchas veces se anota un fármaco suelto que no está tarifado.
+    serviceId: uuid("service_id").references(() => clinicServices.id, { onDelete: "set null" }),
+    detalle: varchar("detalle", { length: 600 }).notNull(),
+    createdByMemberId: uuid("created_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+  },
+  (table) => [
+    index("internamiento_tratamientos_idx").on(table.internamientoId, table.registradoAt),
+    // Un tratamiento sin detalle no dice nada: el servicio solo no basta,
+    // porque "Antibiótico" sin la dosis no se puede administrar.
+    check(
+      "internamiento_tratamientos_detalle_valid",
+      sql`length(btrim(${table.detalle})) >= 2`,
+    ),
+  ],
+);
+
+/** Notas de evolución por turno. */
+export const internamientoNotas = pgTable(
+  "internamiento_notas",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    internamientoId: uuid("internamiento_id")
+      .notNull()
+      .references(() => internamientos.id, { onDelete: "cascade" }),
+    registradoAt: timestamp("registrado_at", { withTimezone: true }).notNull().defaultNow(),
+    titulo: varchar("titulo", { length: 160 }),
+    cuerpo: varchar("cuerpo", { length: 2000 }).notNull(),
+    createdByMemberId: uuid("created_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+  },
+  (table) => [
+    index("internamiento_notas_idx").on(table.internamientoId, table.registradoAt),
+    check("internamiento_notas_cuerpo_valid", sql`length(btrim(${table.cuerpo})) >= 2`),
+  ],
+);
+
 /**
  * Cirugía programada.
  *

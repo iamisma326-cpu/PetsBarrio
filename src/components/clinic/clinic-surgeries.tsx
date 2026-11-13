@@ -10,9 +10,12 @@ import {
   ayunoSugeridoHoras,
   canTransition,
   esAbierta,
+  procedimientoEnCatalogo,
   preparacionSugerida,
+  serviciosDeCirugia,
   sinCerrar,
   type AnesthesiaType,
+  type ServicioCobrable,
   type SurgeryStatus,
 } from "@/lib/clinic/surgeries";
 
@@ -225,13 +228,21 @@ function NuevaCirugia({ clinicId, onCreada }: { clinicId: string; onCreada: () =
   const [observations, setObservations] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Servicios de cirugía del catálogo: se ofrecen para cargarlos de una vez.
+  const [servicios, setServicios] = useState<ServicioCobrable[]>([]);
+  const [cargarServicios, setCargarServicios] = useState(true);
 
   useEffect(() => {
     const id = window.setTimeout(() => {
       void (async () => {
-        const res = await fetch(`/api/clinics/${clinicId}/patients`, { cache: "no-store" });
-        const body = await res.json().catch(() => ({}));
-        setPacientes(body.patients ?? []);
+        const [resPacientes, resCatalogo] = await Promise.all([
+          fetch(`/api/clinics/${clinicId}/patients`, { cache: "no-store" }),
+          fetch(`/api/clinics/${clinicId}/services`, { cache: "no-store" }),
+        ]);
+        const bodyPacientes = await resPacientes.json().catch(() => ({}));
+        setPacientes(bodyPacientes.patients ?? []);
+        const bodyCatalogo = await resCatalogo.json().catch(() => ({}));
+        setServicios(serviciosDeCirugia(bodyCatalogo.services ?? []));
       })();
     }, 0);
     return () => window.clearTimeout(id);
@@ -246,6 +257,10 @@ function NuevaCirugia({ clinicId, onCreada }: { clinicId: string; onCreada: () =
       setPreparation(preparacionSugerida(ayunoSugeridoHoras(paciente.speciesCode ?? null)));
     }
   }
+
+  // Si el procedimiento escrito coincide con un servicio del catálogo, se
+  // propone cobrarlo: es el que se olvida cargar al cerrar la cirugía.
+  const servicioCoincidente = procedimientoEnCatalogo(procedureName, servicios);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -266,6 +281,29 @@ function NuevaCirugia({ clinicId, onCreada }: { clinicId: string; onCreada: () =
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error ?? "No se pudo programar.");
+
+      // Cobrar el procedimiento se hace después de crear la cirugía: si se
+      // cargara antes y la creación fallara, quedaría un cargo huérfano.
+      if (cargarServicios && servicioCoincidente) {
+        await fetch(`/api/clinics/${clinicId}/patients/${petId}/charges`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            lines: [
+              {
+                description: servicioCoincidente.name,
+                quantity: 1,
+                unitPriceCents: servicioCoincidente.priceCents,
+                serviceId: servicioCoincidente.id,
+              },
+            ],
+          }),
+        }).catch(() => {
+          // Si el cargo falla, la cirugía ya quedó programada: se avisa en la
+          // lista de cargos de la ficha, no se pierde el trabajo hecho.
+        });
+      }
+
       onCreada();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo programar.");
@@ -314,6 +352,20 @@ function NuevaCirugia({ clinicId, onCreada }: { clinicId: string; onCreada: () =
           minLength={3}
         />
       </Field>
+      {servicioCoincidente ? (
+        <label className="flex items-start gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={cargarServicios}
+            onChange={(event) => setCargarServicios(event.target.checked)}
+          />
+          <span>
+            También cargar <strong>{servicioCoincidente.name}</strong> al cobro (
+            {(servicioCoincidente.priceCents / 100).toFixed(2)}). Se podrá quitar en caja.
+          </span>
+        </label>
+      ) : null}
       <Field label="Anestesia">
         <select
           className={inputClass}

@@ -6,7 +6,9 @@ import { canWriteClinicalRecords, getClinicAccess } from "@/lib/clinic/access";
 import {
   addEvolucion,
   addFluido,
+  addNota,
   addSigno,
+  addTratamiento,
   cerrarInternamiento,
   getInternamiento,
 } from "@/lib/clinic/hospitalization-server";
@@ -69,6 +71,16 @@ const patchSchema = z.discriminatedUnion("action", [
     alimento: z.enum(["ausente", "poco", "normal", "abundante"]).nullable().optional(),
     glucemiaMgDl: z.number().int().min(10).max(900).nullable().optional(),
     notas: z.string().trim().max(600).nullable().optional(),
+  }),
+  z.object({
+    action: z.literal("tratamiento"),
+    serviceId: z.string().uuid().nullable().optional(),
+    detalle: z.string().trim().min(2, "Escribe qué se administró.").max(600),
+  }),
+  z.object({
+    action: z.literal("nota"),
+    titulo: z.string().trim().max(160).nullable().optional(),
+    cuerpo: z.string().trim().min(2, "Escribe la nota.").max(2000),
   }),
 ]);
 
@@ -181,6 +193,22 @@ export async function PATCH(
       goteoGttMin: data.goteoGttMin ?? null,
       duracionHoras: data.duracionHoras ?? null,
       aditivos: data.aditivos || null,
+    });
+  } else if (data.action === "tratamiento") {
+    result = await addTratamiento({
+      clinicId,
+      internamientoId,
+      memberId: access.memberId,
+      serviceId: data.serviceId ?? null,
+      detalle: data.detalle,
+    });
+  } else if (data.action === "nota") {
+    result = await addNota({
+      clinicId,
+      internamientoId,
+      memberId: access.memberId,
+      titulo: data.titulo || null,
+      cuerpo: data.cuerpo,
     });
   } else {
     result = await addSigno({
