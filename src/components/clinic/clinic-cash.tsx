@@ -8,6 +8,7 @@ import {
   Lock,
   Minus,
   Plus,
+  Printer,
   Unlock,
   X,
 } from "lucide-react";
@@ -983,22 +984,35 @@ export function ClinicCash({ clinicId, canManage }: { clinicId: string; canManag
                       {session.expectedCents !== null ? ` · Esperado ${money(session.expectedCents)}` : ""}
                       {session.countedCents !== null ? ` · Contado ${money(session.countedCents)}` : ""}
                     </span>
-                    {diff !== null ? (
-                      <span
-                        className={
-                          diff === 0
-                            ? "flex items-center gap-1 font-semibold text-[#1e8449]"
-                            : "flex items-center gap-1 font-semibold text-amber-700"
-                        }
+                    <span className="flex items-center gap-3">
+                      {diff !== null ? (
+                        <span
+                          className={
+                            diff === 0
+                              ? "flex items-center gap-1 font-semibold text-[#1e8449]"
+                              : "flex items-center gap-1 font-semibold text-amber-700"
+                          }
+                        >
+                          {diff === 0 ? (
+                            <CheckCircle2 size={14} aria-hidden="true" />
+                          ) : (
+                            <AlertTriangle size={14} aria-hidden="true" />
+                          )}
+                          {diff === 0 ? "Cuadra" : `Diferencia ${money(diff)}`}
+                        </span>
+                      ) : null}
+                      {/* El arqueo se imprime y se firma: es lo único de la
+                          caja que necesita papel. */}
+                      <a
+                        href={`/clinica/${clinicId}/caja/${session.id}/arqueo`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#1e8449] hover:underline"
                       >
-                        {diff === 0 ? (
-                          <CheckCircle2 size={14} aria-hidden="true" />
-                        ) : (
-                          <AlertTriangle size={14} aria-hidden="true" />
-                        )}
-                        {diff === 0 ? "Cuadra" : `Diferencia ${money(diff)}`}
-                      </span>
-                    ) : null}
+                        <Printer size={13} aria-hidden="true" />
+                        Arqueo
+                      </a>
+                    </span>
                   </li>
                 );
               })}

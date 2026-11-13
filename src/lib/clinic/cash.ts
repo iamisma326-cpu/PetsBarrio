@@ -15,7 +15,21 @@ import {
 } from "@/db/schema";
 import { composeDisplayName } from "@/lib/identity/names";
 
-import { countsForCashDrawer, expenseAffectsDrawer, expectedDrawerCents } from "./cash-format";
+import {
+  arqueoExpectedCents,
+  groupExpenses,
+  limaTime,
+  summarizeMovements,
+  type ArqueoMovement,
+  type ArqueoSummary,
+} from "./arqueo-format";
+import {
+  EXPENSE_REASON_LABELS,
+  countsForCashDrawer,
+  expenseAffectsDrawer,
+  expectedDrawerCents,
+  type ExpenseReason,
+} from "./cash-format";
 
 export {
   countsForCashDrawer,
@@ -568,5 +582,193 @@ export async function getSessionExpenseSummary(clinicId: string, sessionId: stri
       .reduce((sum, expense) => sum + expense.amountCents, 0),
     count: active.length,
     expenses,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Arqueo imprimible
+// ---------------------------------------------------------------------------
+
+export type ArqueoData = {
+  session: {
+    id: string;
+    openedAt: Date;
+    closedAt: Date | null;
+    openingCents: number;
+    countedCents: number | null;
+    expectedCents: number | null;
+    differenceCents: number | null;
+    notes: string | null;
+    openedByName: string | null;
+    closedByName: string | null;
+  };
+  movements: ArqueoMovement[];
+  summary: ArqueoSummary;
+  expenseGroups: { reason: string; label: string; totalCents: number; count: number }[];
+};
+
+/**
+ * Arma todo lo que va impreso en el arqueo de un turno.
+ *
+ * Se traen cobros y egresos por separado y se ordenan por hora para que el
+ * papel siga el mismo orden en que pasaron las cosas: es así como el cajero
+ * revisa contra su memoria.
+ */
+export async function getArqueoData(
+  clinicId: string,
+  sessionId: string,
+): Promise<ArqueoData | null> {
+  const [session] = await db
+    .select({
+      id: cashSessions.id,
+      openedAt: cashSessions.openedAt,
+      closedAt: cashSessions.closedAt,
+      openingCents: cashSessions.openingCents,
+      countedCents: cashSessions.countedCents,
+      expectedCents: cashSessions.expectedCents,
+      differenceCents: cashSessions.differenceCents,
+      notes: cashSessions.notes,
+      openedByMemberId: cashSessions.openedByMemberId,
+      closedByMemberId: cashSessions.closedByMemberId,
+    })
+    .from(cashSessions)
+    .where(and(eq(cashSessions.id, sessionId), eq(cashSessions.clinicId, clinicId)))
+    .limit(1);
+
+  if (!session) return null;
+
+  // Nombres de quién abrió y cerró: el papel lo firma una persona.
+  const memberIds = [session.openedByMemberId, session.closedByMemberId].filter(
+    (id): id is string => Boolean(id),
+  );
+
+  const members =
+    memberIds.length > 0
+      ? await db
+          .select({
+            id: clinicMembers.id,
+            displayName: clinicMembers.displayName,
+            title: people.title,
+            givenNames: people.givenNames,
+            paternalSurname: people.paternalSurname,
+            maternalSurname: people.maternalSurname,
+          })
+          .from(clinicMembers)
+          .leftJoin(people, eq(people.id, clinicMembers.personId))
+          .where(eq(clinicMembers.clinicId, clinicId))
+      : [];
+
+  // El nombre compuesto manda; si el miembro aún no tiene persona vinculada
+  // (caso de los miembros de demo), se usa el nombre de la ficha del miembro.
+  const nameById = new Map(
+    members.map((member) => [
+      member.id,
+      member.givenNames
+        ? composeDisplayName({
+            title: member.title,
+            givenNames: member.givenNames,
+            paternalSurname: member.paternalSurname ?? "",
+            maternalSurname: member.maternalSurname ?? "",
+          })
+        : member.displayName,
+    ]),
+  );
+
+  // Cobros del turno.
+  const invoiceRows = await db
+    .select({
+      number: invoices.number,
+      series: invoices.series,
+      totalCents: invoices.totalCents,
+      paymentMethod: invoices.paymentMethod,
+      paidAt: invoices.paidAt,
+      issuedAt: invoices.issuedAt,
+      status: invoices.status,
+      petName: pets.name,
+    })
+    .from(invoices)
+    .leftJoin(pets, eq(pets.id, invoices.petId))
+    .where(and(eq(invoices.clinicId, clinicId), eq(invoices.cashSessionId, sessionId)))
+    .orderBy(invoices.paidAt, invoices.number);
+
+  const expenseRows = await listSessionExpenses(clinicId, sessionId);
+
+  const movements: ArqueoMovement[] = [];
+
+  for (const invoice of invoiceRows) {
+    // Solo los pagados son plata; los pendientes y anulados quedan fuera del
+    // arqueo para que el cajón cuadre con la realidad.
+    if (invoice.status !== "paid") continue;
+
+    const when = invoice.paidAt ?? invoice.issuedAt;
+    const description = invoice.petName
+      ? `Atención a ${invoice.petName}`
+      : "Servicios de la clínica";
+
+    movements.push({
+      kind: "cobro",
+      time: limaTime(when),
+      reference: `${invoice.series}-${invoice.number}`,
+      description,
+      amountCents: invoice.totalCents,
+      paymentMethod: invoice.paymentMethod ?? "efectivo",
+    });
+  }
+
+  for (const expense of expenseRows) {
+    if (expense.voidedAt) continue;
+
+    movements.push({
+      kind: "egreso",
+      time: limaTime(expense.createdAt),
+      reference: EXPENSE_REASON_LABELS[expense.reason as ExpenseReason] ?? expense.reason,
+      description: expense.description,
+      amountCents: expense.amountCents,
+      paymentMethod: expense.paymentMethod,
+      fromDrawer: expenseAffectsDrawer(expense.paymentMethod),
+    });
+  }
+
+  movements.sort((a, b) => a.time.localeCompare(b.time));
+
+  const totals = summarizeMovements(movements);
+  const expectedCents = arqueoExpectedCents({
+    openingCents: session.openingCents,
+    cashIncomeCents: totals.cashIncomeCents,
+    cashExpenseCents: totals.cashExpenseCents,
+  });
+
+  return {
+    session: {
+      id: session.id,
+      openedAt: session.openedAt,
+      closedAt: session.closedAt,
+      openingCents: session.openingCents,
+      countedCents: session.countedCents,
+      // El esperado impreso se recalcula, no se confía en el guardado: si un
+      // egreso se anuló después del cierre, el papel debe reflejarlo.
+      expectedCents,
+      differenceCents:
+        session.countedCents === null ? null : session.countedCents - expectedCents,
+      notes: session.notes,
+      openedByName: session.openedByMemberId
+        ? (nameById.get(session.openedByMemberId) ?? null)
+        : null,
+      closedByName: session.closedByMemberId
+        ? (nameById.get(session.closedByMemberId) ?? null)
+        : null,
+    },
+    movements,
+    summary: {
+      openingCents: session.openingCents,
+      ...totals,
+      expectedCents,
+      countedCents: session.countedCents,
+      differenceCents:
+        session.countedCents === null ? null : session.countedCents - expectedCents,
+      cobroCount: movements.filter((m) => m.kind === "cobro").length,
+      egresoCount: movements.filter((m) => m.kind === "egreso").length,
+    },
+    expenseGroups: groupExpenses(expenseRows),
   };
 }
