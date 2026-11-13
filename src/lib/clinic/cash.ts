@@ -4,6 +4,7 @@ import { and, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import {
+  cashExpenses,
   cashSessions,
   clinicMembers,
   clinicOwners,
@@ -14,10 +15,21 @@ import {
 } from "@/db/schema";
 import { composeDisplayName } from "@/lib/identity/names";
 
-import { countsForCashDrawer } from "./cash-format";
+import { countsForCashDrawer, expenseAffectsDrawer, expectedDrawerCents } from "./cash-format";
 
-export { countsForCashDrawer, formatSoles, PAYMENT_LABELS, PAYMENT_METHODS } from "./cash-format";
-export type { PaymentMethod } from "./cash-format";
+export {
+  countsForCashDrawer,
+  describeDifference,
+  EXPENSE_REASON_LABELS,
+  EXPENSE_REASONS,
+  expenseAffectsDrawer,
+  expectedDrawerCents,
+  formatSoles,
+  groupExpensesByReason,
+  PAYMENT_LABELS,
+  PAYMENT_METHODS,
+} from "./cash-format";
+export type { CashBreakdown, ExpenseReason, PaymentMethod } from "./cash-format";
 
 export type OpenSessionResult =
   | { ok: true; sessionId: string }
@@ -82,11 +94,18 @@ export async function getOpenSession(clinicId: string) {
   if (!session) return null;
 
   const cash = await sumSessionCash(clinicId, session.id);
+  const spent = await sumSessionExpenses(clinicId, session.id);
 
   return {
     ...session,
     cashCents: cash,
-    expectedCents: session.openingCents + cash,
+    expenseCents: spent,
+    // El cajón espera el fondo más los cobros, menos lo que se pagó.
+    expectedCents: expectedDrawerCents({
+      openingCents: session.openingCents,
+      incomeCents: cash,
+      expenseCents: spent,
+    }),
   };
 }
 
@@ -110,7 +129,13 @@ async function sumSessionCash(clinicId: string, sessionId: string): Promise<numb
 }
 
 export type CloseSessionResult =
-  | { ok: true; differenceCents: number; expectedCents: number; countedCents: number }
+  | {
+      ok: true;
+      differenceCents: number;
+      expectedCents: number;
+      countedCents: number;
+      expenseCents: number;
+    }
   | { ok: false; error: string };
 
 /**
@@ -141,7 +166,15 @@ export async function closeCashSession(input: {
   if (session.closedAt) return { ok: false, error: "Ese turno ya está cerrado." };
 
   const cash = await sumSessionCash(input.clinicId, session.id);
-  const expectedCents = session.openingCents + cash;
+  const spent = await sumSessionExpenses(input.clinicId, session.id);
+
+  // Los egresos en efectivo salen del cajón: sin restarlos, pagar al
+  // proveedor con el dinero de la caja aparecería como faltante.
+  const expectedCents = expectedDrawerCents({
+    openingCents: session.openingCents,
+    incomeCents: cash,
+    expenseCents: spent,
+  });
   const differenceCents = input.countedCents - expectedCents;
 
   await db
@@ -156,7 +189,13 @@ export async function closeCashSession(input: {
     })
     .where(eq(cashSessions.id, session.id));
 
-  return { ok: true, differenceCents, expectedCents, countedCents: input.countedCents };
+  return {
+    ok: true,
+    differenceCents,
+    expectedCents,
+    countedCents: input.countedCents,
+    expenseCents: spent,
+  };
 }
 
 /**
@@ -347,4 +386,187 @@ export async function listInvoiceLines(clinicId: string, invoiceId: string) {
     })
     .from(invoiceLines)
     .where(and(eq(invoiceLines.clinicId, clinicId), eq(invoiceLines.invoiceId, invoiceId)));
+}
+
+// ---------------------------------------------------------------------------
+// Egresos de caja
+// ---------------------------------------------------------------------------
+
+/**
+ * Suma de egresos que salieron del cajón en un turno.
+ *
+ * Solo efectivo: lo pagado con tarjeta nunca estuvo físicamente en la caja,
+ * así que restarlo del esperado inventaría un faltante inexistente.
+ */
+async function sumSessionExpenses(clinicId: string, sessionId: string): Promise<number> {
+  const [row] = await db
+    .select({
+      total: sql<number>`coalesce(sum(${cashExpenses.amountCents}), 0)::int`,
+    })
+    .from(cashExpenses)
+    .where(
+      and(
+        eq(cashExpenses.clinicId, clinicId),
+        eq(cashExpenses.cashSessionId, sessionId),
+        eq(cashExpenses.paymentMethod, "efectivo"),
+        isNull(cashExpenses.voidedAt),
+      ),
+    );
+
+  return row?.total ?? 0;
+}
+
+export type ExpenseRow = {
+  id: string;
+  amountCents: number;
+  paymentMethod: string;
+  reason: string;
+  description: string;
+  notes: string | null;
+  createdAt: Date;
+  voidedAt: Date | null;
+  createdByName: string | null;
+};
+
+/** Egresos de un turno, incluidos los anulados (para que quede la huella). */
+export async function listSessionExpenses(
+  clinicId: string,
+  sessionId: string,
+): Promise<ExpenseRow[]> {
+  const rows = await db
+    .select({
+      id: cashExpenses.id,
+      amountCents: cashExpenses.amountCents,
+      paymentMethod: cashExpenses.paymentMethod,
+      reason: cashExpenses.reason,
+      description: cashExpenses.description,
+      notes: cashExpenses.notes,
+      createdAt: cashExpenses.createdAt,
+      voidedAt: cashExpenses.voidedAt,
+      givenNames: people.givenNames,
+      paternalSurname: people.paternalSurname,
+    })
+    .from(cashExpenses)
+    .leftJoin(clinicMembers, eq(clinicMembers.id, cashExpenses.createdByMemberId))
+    .leftJoin(people, eq(people.id, clinicMembers.personId))
+    .where(and(eq(cashExpenses.clinicId, clinicId), eq(cashExpenses.cashSessionId, sessionId)))
+    .orderBy(desc(cashExpenses.createdAt));
+
+  return rows.map((row) => ({
+    id: row.id,
+    amountCents: row.amountCents,
+    paymentMethod: row.paymentMethod,
+    reason: row.reason,
+    description: row.description,
+    notes: row.notes,
+    createdAt: row.createdAt,
+    voidedAt: row.voidedAt,
+    createdByName: row.givenNames
+      ? composeDisplayName({
+          givenNames: row.givenNames,
+          paternalSurname: row.paternalSurname ?? undefined,
+        })
+      : null,
+  }));
+}
+
+export type RecordExpenseResult =
+  | { ok: true; expenseId: string }
+  | { ok: false; error: string };
+
+/**
+ * Registra un egreso dentro de un turno abierto.
+ *
+ * No se permite egresar de un turno cerrado: ese arqueo ya se firmó y
+ * cambiarlo después dejaría un cierre imposible de auditar.
+ */
+export async function recordExpense(input: {
+  clinicId: string;
+  memberId: string;
+  sessionId: string;
+  amountCents: number;
+  paymentMethod: string;
+  reason: string;
+  description: string;
+  notes: string | null;
+}): Promise<RecordExpenseResult> {
+  const [session] = await db
+    .select({ id: cashSessions.id, closedAt: cashSessions.closedAt })
+    .from(cashSessions)
+    .where(and(eq(cashSessions.id, input.sessionId), eq(cashSessions.clinicId, input.clinicId)))
+    .limit(1);
+
+  if (!session) return { ok: false, error: "No encontramos ese turno de caja." };
+  if (session.closedAt) {
+    return { ok: false, error: "El turno ya está cerrado. Reábrelo para registrar egresos." };
+  }
+
+  const [created] = await db
+    .insert(cashExpenses)
+    .values({
+      clinicId: input.clinicId,
+      cashSessionId: input.sessionId,
+      amountCents: input.amountCents,
+      paymentMethod: input.paymentMethod,
+      reason: input.reason,
+      description: input.description,
+      notes: input.notes,
+      createdByMemberId: input.memberId,
+    })
+    .returning({ id: cashExpenses.id });
+
+  if (!created) return { ok: false, error: "No se pudo registrar el egreso." };
+  return { ok: true, expenseId: created.id };
+}
+
+/**
+ * Anula un egreso.
+ *
+ * Borrado lógico: la fila se queda con su marca. Si se borrara de verdad, un
+ * arqueo ya cerrado no podría explicarse y el dinero desaparecería sin
+ * rastro.
+ */
+export async function voidExpense(input: {
+  clinicId: string;
+  memberId: string;
+  expenseId: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const [expense] = await db
+    .select({
+      id: cashExpenses.id,
+      voidedAt: cashExpenses.voidedAt,
+      closedAt: cashSessions.closedAt,
+    })
+    .from(cashExpenses)
+    .leftJoin(cashSessions, eq(cashSessions.id, cashExpenses.cashSessionId))
+    .where(and(eq(cashExpenses.id, input.expenseId), eq(cashExpenses.clinicId, input.clinicId)))
+    .limit(1);
+
+  if (!expense) return { ok: false, error: "No encontramos ese egreso." };
+  if (expense.voidedAt) return { ok: false, error: "Ese egreso ya está anulado." };
+  if (expense.closedAt) {
+    return { ok: false, error: "El turno está cerrado. Reábrelo para anular egresos." };
+  }
+
+  await db
+    .update(cashExpenses)
+    .set({ voidedAt: new Date(), voidedByMemberId: input.memberId })
+    .where(eq(cashExpenses.id, expense.id));
+
+  return { ok: true };
+}
+
+/** Total de egresos vigentes de un turno, agrupado por motivo. */
+export async function getSessionExpenseSummary(clinicId: string, sessionId: string) {
+  const expenses = await listSessionExpenses(clinicId, sessionId);
+  const active = expenses.filter((expense) => !expense.voidedAt);
+
+  return {
+    totalCents: active.reduce((sum, expense) => sum + expense.amountCents, 0),
+    drawerCents: active
+      .filter((expense) => expenseAffectsDrawer(expense.paymentMethod))
+      .reduce((sum, expense) => sum + expense.amountCents, 0),
+    count: active.length,
+    expenses,
+  };
 }

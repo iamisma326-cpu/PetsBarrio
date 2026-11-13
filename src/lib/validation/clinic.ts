@@ -275,6 +275,25 @@ export const createInvoiceLineSchema = z.object({
   serviceId: z.string().uuid().optional(),
 });
 
+// ---------------------------------------------------------------------------
+// Egresos de caja
+// ---------------------------------------------------------------------------
+
+/**
+ * Un egreso de caja.
+ *
+ * El monto llega en céntimos para no arrastrar errores de coma flotante, y
+ * se exige positivo: un egreso de cero no es un egreso, y uno negativo sería
+ * un cobro disfrazado.
+ */
+export const recordExpenseSchema = z.object({
+  amountCents: z.number().int().min(1, "El monto debe ser mayor a cero.").max(10_000_000),
+  paymentMethod: z.enum(["efectivo", "tarjeta", "yape", "plin", "transferencia"]),
+  reason: z.enum(["proveedor", "insumo", "servicio", "planilla", "deposito", "otro"]),
+  description: trimmed(240).min(3, "Describe en qué se gastó."),
+  notes: trimmed(600).optional(),
+});
+
 export type CreateClinicInput = z.infer<typeof createClinicSchema>;
 export type RequestAppointmentInput = z.infer<typeof requestAppointmentSchema>;
 export type CreateClinicalEntryInput = z.infer<typeof createClinicalEntrySchema>;

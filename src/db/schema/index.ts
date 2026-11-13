@@ -768,6 +768,45 @@ export const cashSessions = pgTable(
   ],
 );
 
+export const cashExpenses = pgTable(
+  "cash_expenses",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    cashSessionId: uuid("cash_session_id")
+      .notNull()
+      .references(() => cashSessions.id, { onDelete: "cascade" }),
+    amountCents: integer("amount_cents").notNull(),
+    paymentMethod: varchar("payment_method", { length: 24 }).notNull().default("efectivo"),
+    // Motivo acotado: el reporte agrupa, no adivina.
+    reason: varchar("reason", { length: 40 }).notNull(),
+    description: varchar("description", { length: 240 }).notNull(),
+    notes: varchar("notes", { length: 600 }),
+    createdByMemberId: uuid("created_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+    // Borrado lógico: un egreso no desaparece, se anula.
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidedByMemberId: uuid("voided_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("cash_expenses_amount_positive", sql`${table.amountCents} > 0`),
+    check("cash_expenses_reason_valid", sql`${table.reason} IN ('proveedor', 'insumo', 'servicio', 'planilla', 'deposito', 'otro')`),
+    // Un egreso anulado debe decir quién lo anuló.
+    check(
+      "cash_expenses_void_needs_author",
+      sql`${table.voidedAt} IS NULL OR ${table.voidedByMemberId} IS NOT NULL`,
+    ),
+    index("cash_expenses_session_idx").on(table.cashSessionId),
+    index("cash_expenses_clinic_created_idx").on(table.clinicId, table.createdAt),
+  ],
+);
+
 export const invoices = pgTable(
   "invoices",
   {

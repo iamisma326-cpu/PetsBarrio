@@ -2,7 +2,12 @@ import { NextResponse } from "next/server";
 
 import { auth } from "@/lib/auth/server";
 import { canManageCash, getClinicAccess } from "@/lib/clinic/access";
-import { getCashReport, getOpenSession, openCashSession } from "@/lib/clinic/cash";
+import {
+  getCashReport,
+  getOpenSession,
+  getSessionExpenseSummary,
+  openCashSession,
+} from "@/lib/clinic/cash";
 import { openCashSessionSchema } from "@/lib/validation/clinic";
 
 export const runtime = "nodejs";
@@ -35,7 +40,13 @@ export async function GET(
     getCashReport(clinicId, from, to),
   ]);
 
-  return NextResponse.json({ openSession, report });
+  // Los egresos van dentro del turno abierto: sin ellos el cajero no sabe
+  // por qué el esperado bajó.
+  const expenses = openSession
+    ? await getSessionExpenseSummary(clinicId, openSession.id)
+    : { totalCents: 0, drawerCents: 0, count: 0, expenses: [] };
+
+  return NextResponse.json({ openSession, report, expenses });
 }
 
 /** Abre el turno de caja. */

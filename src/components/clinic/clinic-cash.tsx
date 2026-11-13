@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Loader2,
   Lock,
+  Minus,
   Plus,
   Unlock,
   X,
@@ -27,11 +28,24 @@ type Invoice = {
   ownerName: string | null;
 };
 
+type Expense = {
+  id: string;
+  amountCents: number;
+  paymentMethod: string;
+  reason: string;
+  description: string;
+  notes: string | null;
+  createdAt: string;
+  voidedAt: string | null;
+  createdByName: string | null;
+};
+
 type OpenSession = {
   id: string;
   openingCents: number;
   openedAt: string;
   cashCents: number;
+  expenseCents?: number;
   expectedCents: number;
 };
 
@@ -66,6 +80,15 @@ const METHOD_LABELS: Record<string, string> = {
   yape: "Yape",
   plin: "Plin",
   transferencia: "Transferencia",
+};
+
+const EXPENSE_LABELS: Record<string, string> = {
+  proveedor: "Pago a proveedor",
+  insumo: "Compra de insumo",
+  servicio: "Servicio",
+  planilla: "Planilla",
+  deposito: "Depósito al banco",
+  otro: "Otro",
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -111,6 +134,11 @@ export function ClinicCash({ clinicId, canManage }: { clinicId: string; canManag
     { id: string; name: string; priceCents: number; stockCurrent: number; unit: string }[]
   >([]);
 
+  // Egresos: sin ellos el arqueo no explica por qué falta dinero.
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [showExpense, setShowExpense] = useState(false);
+  const [expenseBusy, setExpenseBusy] = useState(false);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -137,6 +165,7 @@ export function ClinicCash({ clinicId, canManage }: { clinicId: string; canManag
       if (sessionRes.ok) {
         const sessionData = await sessionRes.json();
         setReport(sessionData.report ?? null);
+        setExpenses(sessionData.expenses?.expenses ?? []);
       }
     } catch {
       setError("No pudimos cargar la caja. Revisa tu conexión.");
@@ -274,6 +303,81 @@ export function ClinicCash({ clinicId, canManage }: { clinicId: string; canManag
     }
   }
 
+  async function addExpense(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formEl = event.currentTarget;
+    const form = new FormData(formEl);
+    if (!openSession) return;
+
+    setExpenseBusy(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await fetch(
+        `/api/clinics/${clinicId}/cash-sessions/${openSession.id}/expenses`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            amountCents: solesToCents(String(form.get("amount") ?? "0")),
+            paymentMethod: String(form.get("method") ?? "efectivo"),
+            reason: String(form.get("reason") ?? "otro"),
+            description: String(form.get("description") ?? ""),
+            notes: String(form.get("notes") ?? "") || undefined,
+          }),
+        },
+      );
+      const result = await response.json();
+      if (!response.ok) {
+        setError(result.error ?? "No pudimos registrar el egreso.");
+        return;
+      }
+
+      formEl.reset();
+      setShowExpense(false);
+      setMessage("Egreso registrado.");
+      await load();
+    } catch {
+      setError("No pudimos registrar el egreso. Revisa tu conexión.");
+    } finally {
+      setExpenseBusy(false);
+    }
+  }
+
+  /**
+   * Anula un egreso.
+   *
+   * No se borra: el arqueo de un turno ya cerrado tiene que seguir siendo
+   * explicable. Por eso se pide confirmación.
+   */
+  async function voidExpense(expenseId: string) {
+    if (!openSession) return;
+    if (!window.confirm("¿Anular este egreso? Dejará de contar en el arqueo.")) return;
+
+    setExpenseBusy(true);
+    setError("");
+
+    try {
+      const response = await fetch(
+        `/api/clinics/${clinicId}/cash-sessions/${openSession.id}/expenses/${expenseId}`,
+        { method: "DELETE" },
+      );
+      const result = await response.json();
+      if (!response.ok) {
+        setError(result.error ?? "No pudimos anular el egreso.");
+        return;
+      }
+
+      setMessage("Egreso anulado.");
+      await load();
+    } catch {
+      setError("No pudimos anular el egreso. Revisa tu conexión.");
+    } finally {
+      setExpenseBusy(false);
+    }
+  }
+
   async function voidInvoice(invoiceId: string) {
     setBusy(true);
     setError("");
@@ -344,10 +448,16 @@ export function ClinicCash({ clinicId, canManage }: { clinicId: string; canManag
         </div>
 
         {openSession ? (
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <div className="mt-4 grid gap-3 sm:grid-cols-4">
             <div className="rounded-xl bg-[#f4f8f5] px-4 py-3">
               <p className="text-xs uppercase tracking-wide text-muted">Efectivo cobrado</p>
               <p className="mt-1 text-lg font-semibold">{money(openSession.cashCents)}</p>
+            </div>
+            <div className="rounded-xl bg-[#f4f8f5] px-4 py-3">
+              <p className="text-xs uppercase tracking-wide text-muted">Egresos</p>
+              <p className="mt-1 text-lg font-semibold text-[#b45309]">
+                −{money(openSession.expenseCents ?? 0)}
+              </p>
             </div>
             <div className="rounded-xl bg-[#f4f8f5] px-4 py-3">
               <p className="text-xs uppercase tracking-wide text-muted">Esperado en cajón</p>
@@ -415,6 +525,135 @@ export function ClinicCash({ clinicId, canManage }: { clinicId: string; canManag
           </form>
         ) : null}
       </section>
+
+      {/* --- Egresos del turno ---
+          Sin esto el arqueo miente: pagar al proveedor con el dinero del
+          cajón aparecería como faltante sin explicación. */}
+      {openSession ? (
+        <section className="form-card">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-semibold">Egresos del turno</h2>
+              <p className="mt-1 text-sm text-muted">
+                Dinero que salió de la caja: proveedores, insumos, servicios.
+              </p>
+            </div>
+            {canManage ? (
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => setShowExpense((value) => !value)}
+              >
+                <Minus size={15} aria-hidden="true" />
+                {showExpense ? "Cancelar" : "Registrar egreso"}
+              </button>
+            ) : null}
+          </div>
+
+          {showExpense && canManage ? (
+            <form className="mt-4 grid gap-3 rounded-xl bg-[#f4f8f5] p-4" onSubmit={addExpense}>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className="block">
+                  <span className="field-label">Monto (S/)</span>
+                  <input
+                    name="amount"
+                    required
+                    inputMode="decimal"
+                    className="field-control"
+                    placeholder="120.00"
+                  />
+                </label>
+                <label className="block">
+                  <span className="field-label">Motivo</span>
+                  <select name="reason" className="field-control" defaultValue="insumo">
+                    {Object.entries(EXPENSE_LABELS).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="field-label">Medio de pago</span>
+                  <select name="method" className="field-control" defaultValue="efectivo">
+                    {Object.entries(METHOD_LABELS).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <label className="block">
+                <span className="field-label">Descripción</span>
+                <input
+                  name="description"
+                  required
+                  minLength={3}
+                  className="field-control"
+                  placeholder="Compra de gasas y algodón"
+                />
+              </label>
+              <label className="block">
+                <span className="field-label">Nota (opcional)</span>
+                <input name="notes" className="field-control" placeholder="Boleta 001-2345" />
+              </label>
+              <p className="text-xs text-muted">
+                Solo el efectivo descuenta del cajón. Lo pagado con tarjeta o transferencia se
+                registra para el reporte del día, pero no afecta el arqueo.
+              </p>
+              <button type="submit" className="button button-primary w-fit" disabled={expenseBusy}>
+                {expenseBusy ? <Loader2 size={15} className="animate-spin" /> : <Minus size={15} />}
+                Registrar egreso
+              </button>
+            </form>
+          ) : null}
+
+          {expenses.length === 0 ? (
+            <p className="mt-4 text-sm text-muted">No hay egresos registrados en este turno.</p>
+          ) : (
+            <ul className="mt-4 divide-y divide-[#e6efe9]">
+              {expenses.map((expense) => (
+                <li
+                  key={expense.id}
+                  className={`flex flex-wrap items-center justify-between gap-3 py-3 ${
+                    expense.voidedAt ? "opacity-50" : ""
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <p className="font-medium">
+                      {expense.description}
+                      {expense.voidedAt ? (
+                        <span className="ml-2 text-xs font-normal text-muted">(anulado)</span>
+                      ) : null}
+                    </p>
+                    <p className="text-sm text-muted">
+                      {EXPENSE_LABELS[expense.reason] ?? expense.reason} ·{" "}
+                      {METHOD_LABELS[expense.paymentMethod] ?? expense.paymentMethod}
+                      {expense.createdByName ? ` · ${expense.createdByName}` : ""}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="font-semibold text-[#b45309]">
+                      −{money(expense.amountCents)}
+                    </span>
+                    {canManage && !expense.voidedAt ? (
+                      <button
+                        type="button"
+                        className="text-xs font-semibold text-muted hover:text-[#b91c1c]"
+                        onClick={() => void voidExpense(expense.id)}
+                        disabled={expenseBusy}
+                      >
+                        Anular
+                      </button>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
 
       {/* --- Cobros del día --- */}
       <section className="form-card">
