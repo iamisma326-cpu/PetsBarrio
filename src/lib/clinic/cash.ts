@@ -1184,3 +1184,49 @@ export async function resolveShareLink(
 
   return { kind: "ok", invoiceId: row.invoiceId, clinicId: row.clinicId };
 }
+
+/**
+ * Cargos anotados en consulta que todavía no están en ninguna boleta.
+ *
+ * Son `invoice_lines` con `invoice_id` nulo. La caja los necesita a la vista
+ * porque son dinero ya aplicado al paciente: si no aparecen aquí, el veterinario
+ * los anota y nadie los cobra.
+ */
+export async function listUnbilledCharges(clinicId: string, limit = 60) {
+  const rows = await db
+    .select({
+      id: invoiceLines.id,
+      description: invoiceLines.description,
+      quantity: invoiceLines.quantity,
+      unitPriceCents: invoiceLines.unitPriceCents,
+      petId: invoiceLines.petId,
+      petName: pets.name,
+      createdAt: invoiceLines.createdAt,
+    })
+    .from(invoiceLines)
+    .leftJoin(pets, eq(pets.id, invoiceLines.petId))
+    .where(
+      and(
+        eq(invoiceLines.clinicId, clinicId),
+        isNull(invoiceLines.invoiceId),
+        eq(invoiceLines.status, "draft"),
+      ),
+    )
+    .orderBy(desc(invoiceLines.createdAt))
+    .limit(limit);
+
+  const totalCents = rows.reduce((total, row) => total + row.quantity * row.unitPriceCents, 0);
+
+  return {
+    items: rows.map((row) => ({
+      id: row.id,
+      description: row.description,
+      quantity: row.quantity,
+      unitPriceCents: row.unitPriceCents,
+      petId: row.petId,
+      petName: row.petName,
+      createdAt: row.createdAt.toISOString(),
+    })),
+    totalCents,
+  };
+}

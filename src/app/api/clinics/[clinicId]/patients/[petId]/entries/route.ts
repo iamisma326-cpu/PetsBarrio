@@ -1,8 +1,8 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 import { db } from "@/db/client";
-import { clinicalEntries, clinicMembers, people } from "@/db/schema";
+import { clinicalEntries, clinicalPlanLines, clinicMembers, people } from "@/db/schema";
 import { auth } from "@/lib/auth/server";
 import { canWriteClinicalRecords, getClinicAccess, getClinicPatientPet } from "@/lib/clinic/access";
 import { composeDisplayName } from "@/lib/identity/names";
@@ -39,6 +39,7 @@ export async function GET(
       weightKg: clinicalEntries.weightKg,
       temperatureC: clinicalEntries.temperatureC,
       heartRateBpm: clinicalEntries.heartRateBpm,
+      respiratoryRateRpm: clinicalEntries.respiratoryRateRpm,
       diagnosis: clinicalEntries.diagnosis,
       treatment: clinicalEntries.treatment,
       followUpOn: clinicalEntries.followUpOn,
@@ -69,7 +70,36 @@ export async function GET(
     }),
   );
 
-  return NextResponse.json({ pet, entries: entriesWithAuthors });
+  // El plan se carga en una sola consulta para todas las atenciones: pedirlo
+  // por atención convertiría una lista de 200 registros en 200 viajes.
+  const plans = await db
+    .select({
+      entryId: clinicalPlanLines.entryId,
+      item: clinicalPlanLines.item,
+      dose: clinicalPlanLines.dose,
+      frequency: clinicalPlanLines.frequency,
+      durationDays: clinicalPlanLines.durationDays,
+      instructions: clinicalPlanLines.instructions,
+    })
+    .from(clinicalPlanLines)
+    .innerJoin(clinicalEntries, eq(clinicalEntries.id, clinicalPlanLines.entryId))
+    .where(and(eq(clinicalEntries.clinicId, clinicId), eq(clinicalEntries.petId, petId)))
+    .orderBy(asc(clinicalPlanLines.position));
+
+  const planByEntry = new Map<string, typeof plans>();
+  for (const line of plans) {
+    const list = planByEntry.get(line.entryId) ?? [];
+    list.push(line);
+    planByEntry.set(line.entryId, list);
+  }
+
+  return NextResponse.json({
+    pet,
+    entries: entriesWithAuthors.map((entry) => ({
+      ...entry,
+      plan: planByEntry.get(entry.id) ?? [],
+    })),
+  });
 }
 
 export async function POST(
@@ -120,11 +150,29 @@ export async function POST(
       weightKg: data.weightKg != null ? data.weightKg.toFixed(2) : null,
       temperatureC: data.temperatureC != null ? data.temperatureC.toFixed(1) : null,
       heartRateBpm: data.heartRateBpm ?? null,
+      respiratoryRateRpm: data.respiratoryRateRpm ?? null,
       diagnosis: data.diagnosis || null,
       treatment: data.treatment || null,
       followUpOn: data.followUpOn || null,
     })
     .returning({ id: clinicalEntries.id });
+
+  // El plan va en su propia tabla y cuelga de la atención: si se guardara en
+  // el mismo insert no habría forma de saber a qué línea pertenece cada
+  // medicamento.
+  if (data.plan && data.plan.length > 0) {
+    await db.insert(clinicalPlanLines).values(
+      data.plan.map((line, index) => ({
+        entryId: entry.id,
+        position: index,
+        item: line.item,
+        dose: line.dose || null,
+        frequency: line.frequency || null,
+        durationDays: line.durationDays ?? null,
+        instructions: line.instructions || null,
+      })),
+    );
+  }
 
   return NextResponse.json({ id: entry.id }, { status: 201 });
 }

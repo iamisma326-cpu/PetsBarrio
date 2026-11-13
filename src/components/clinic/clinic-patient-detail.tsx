@@ -4,6 +4,7 @@ import { FilePlus2, FileText, Loader2, ShieldCheck } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
 import { ClinicAttachments } from "./clinic-attachments";
+import { ConsultationCharges } from "./consultation-charges";
 import { ClinicTimeline } from "./clinic-timeline";
 import { ClinicWeightChart } from "./clinic-weight-chart";
 import { PrescriptionForm, PrescriptionList } from "./prescription-form";
@@ -36,6 +37,13 @@ type Entry = {
   weightKg: string | null;
   temperatureC: string | null;
   heartRateBpm: number | null;
+  respiratoryRateRpm: number | null;
+  plan?: {
+    item: string;
+    dose: string | null;
+    frequency: string | null;
+    durationDays: number | null;
+  }[];
   diagnosis: string | null;
   treatment: string | null;
   followUpOn: string | null;
@@ -155,6 +163,7 @@ export function ClinicPatientDetail({
           weightKg: numeric("weightKg"),
           temperatureC: numeric("temperatureC"),
           heartRateBpm: numeric("heartRateBpm"),
+          respiratoryRateRpm: numeric("respiratoryRateRpm"),
           diagnosis: String(form.get("diagnosis") ?? ""),
           treatment: String(form.get("treatment") ?? ""),
           followUpOn: String(form.get("followUpOn") ?? ""),
@@ -336,7 +345,7 @@ export function ClinicPatientDetail({
               />
             </label>
 
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <label className="block">
                 <span className="field-label">Peso (kg)</span>
                 <input name="weightKg" type="number" step="0.01" min="0.1" max="200" className="field-control" />
@@ -346,8 +355,14 @@ export function ClinicPatientDetail({
                 <input name="temperatureC" type="number" step="0.1" min="20" max="50" className="field-control" />
               </label>
               <label className="block">
-                <span className="field-label">Frecuencia cardíaca</span>
+                <span className="field-label">Frec. cardíaca</span>
                 <input name="heartRateBpm" type="number" min="20" max="400" className="field-control" />
+              </label>
+              {/* La frecuencia respiratoria importa tanto como la cardíaca:
+                  es la que delata una dificultad respiratoria. */}
+              <label className="block">
+                <span className="field-label">Frec. respiratoria</span>
+                <input name="respiratoryRateRpm" type="number" min="4" max="240" className="field-control" />
               </label>
             </div>
 
@@ -372,6 +387,11 @@ export function ClinicPatientDetail({
             </button>
           </form>
         ) : null}
+
+        {/* Los cargos van fuera del formulario de la atención: se guardan al
+            instante para que lo aplicado sea cobrable aunque la consulta se
+            abandone a medias. */}
+        <ConsultationCharges clinicId={clinicId} petId={petId} canWrite={canWrite} />
 
         {loading ? (
           <div className="clinic-table-wrap mt-4">
@@ -431,12 +451,35 @@ export function ClinicPatientDetail({
                           ) : null}
                         </dl>
                       ) : null}
+                      {/* Plan estructurado: cada línea con su dosis y duración.
+                          Se distingue del texto libre para poder leerlo como
+                          indicaciones, no como un párrafo. */}
+                      {entry.plan && entry.plan.length > 0 ? (
+                        <div className="mt-3 rounded-xl bg-[#f7fdf9] p-3">
+                          <p className="text-xs uppercase tracking-wide text-muted">Plan de tratamiento</p>
+                          <ol className="mt-1 grid gap-1 text-sm">
+                            {entry.plan.map((line, index) => (
+                              <li key={`${entry.id}-plan-${index}`} className="flex flex-wrap gap-x-2">
+                                <span className="font-medium">{line.item}</span>
+                                {line.dose ? <span className="text-muted">{line.dose}</span> : null}
+                                {line.frequency ? <span className="text-muted">{line.frequency}</span> : null}
+                                {line.durationDays ? (
+                                  <span className="text-muted">por {line.durationDays} días</span>
+                                ) : null}
+                              </li>
+                            ))}
+                          </ol>
+                        </div>
+                      ) : null}
                       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
                         {entry.weightKg ? <span>Peso {Number(entry.weightKg).toFixed(1)} kg</span> : null}
                         {entry.temperatureC ? (
                           <span>Temp. {Number(entry.temperatureC).toFixed(1)} °C</span>
                         ) : null}
                         {entry.heartRateBpm ? <span>FC {entry.heartRateBpm} lpm</span> : null}
+                        {entry.respiratoryRateRpm ? (
+                          <span>FR {entry.respiratoryRateRpm} rpm</span>
+                        ) : null}
                         {entry.followUpOn ? <span>Control {entry.followUpOn}</span> : null}
                         <span>Registró {entry.authorName}</span>
                       </div>

@@ -134,6 +134,21 @@ export const updateAppointmentSchema = z.object({
   cancelReason: trimmed(300).optional(),
 });
 
+/**
+ * Una línea del plan de tratamiento.
+ *
+ * Solo `item` es obligatorio: en la consulta real el veterinario escribe
+ * "Meloxicam" y agrega dosis y frecuencia si le da tiempo. Exigir los cuatro
+ * campos haría que el plan se abandonara a la segunda línea.
+ */
+export const clinicalPlanLineSchema = z.object({
+  item: trimmed(160).min(2, "Escribe qué se administra."),
+  dose: trimmed(80).optional(),
+  frequency: trimmed(80).optional(),
+  durationDays: z.number().int().min(1).max(365).optional(),
+  instructions: trimmed(400).optional(),
+});
+
 export const createClinicalEntrySchema = z.object({
   entryType: z.enum([
     "consulta",
@@ -149,8 +164,16 @@ export const createClinicalEntrySchema = z.object({
   weightKg: z.number().positive().max(200).optional(),
   temperatureC: z.number().min(20).max(50).optional(),
   heartRateBpm: z.number().int().min(20).max(400).optional(),
+  respiratoryRateRpm: z.number().int().min(4).max(240).optional(),
   diagnosis: trimmed(1000).optional(),
   treatment: trimmed(1000).optional(),
+  /**
+   * Plan de tratamiento como líneas.
+   *
+   * `treatment` sigue existiendo para el texto libre, pero el plan
+   * estructurado es lo que después se imprime y se cruza con la receta.
+   */
+  plan: z.array(clinicalPlanLineSchema).max(30, "Un plan no puede tener más de 30 líneas.").optional(),
   followUpOn: z.union([z.literal(""), z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/)]).optional(),
   appointmentId: z.string().uuid().optional(),
 });

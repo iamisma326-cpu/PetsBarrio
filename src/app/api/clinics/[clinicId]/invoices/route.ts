@@ -8,6 +8,7 @@ import {
   countUnreadShared,
   getOpenSession,
   listInvoices,
+  listUnbilledCharges,
   nextInvoiceNumber,
 } from "@/lib/clinic/cash";
 import { isShareFilter, type ShareFilter } from "@/lib/clinic/share-read";
@@ -61,15 +62,25 @@ export async function GET(
   const rawFilter = url.searchParams.get("filter");
   const filter: ShareFilter = isShareFilter(rawFilter) ? rawFilter : "all";
 
-  const [list, openSession, unreadCount] = await Promise.all([
+  const [list, openSession, unreadCount, unbilled] = await Promise.all([
     listInvoices(clinicId, from, to, filter),
     getOpenSession(clinicId),
     // El contador sale de la base, no de la lista: la lista tiene un límite
     // de filas y el día que cambie, el número mentiría sin avisar.
     countUnreadShared(clinicId, from, to),
+    // Cargos anotados en consulta que aún no están en ninguna boleta. No
+    // dependen del rango de fechas: son deuda viva hasta que se cobran.
+    listUnbilledCharges(clinicId),
   ]);
 
-  return NextResponse.json({ invoices: list, range: { from, to }, openSession, unreadCount, filter });
+  return NextResponse.json({
+    invoices: list,
+    range: { from, to },
+    openSession,
+    unreadCount,
+    filter,
+    unbilled,
+  });
 }
 
 /**

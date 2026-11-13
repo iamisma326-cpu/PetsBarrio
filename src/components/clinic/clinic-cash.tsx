@@ -187,6 +187,17 @@ export function ClinicCash({
   // tabla trae como máximo 200 filas y lo que quede fuera no se vería.
   const [shareFilter, setShareFilter] = useState<ShareFilter>("all");
   const [unreadCount, setUnreadCount] = useState(0);
+  // Cargos anotados en consulta que todavía no están en ninguna boleta.
+  const [unbilled, setUnbilled] = useState<{
+    items: {
+      id: string;
+      description: string;
+      quantity: number;
+      unitPriceCents: number;
+      petName: string | null;
+    }[];
+    totalCents: number;
+  }>({ items: [], totalCents: 0 });
   const [showCharge, setShowCharge] = useState(false);
   const [emitAsPending, setEmitAsPending] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -230,6 +241,7 @@ export function ClinicCash({
       }
       setInvoices(invoiceData.invoices ?? []);
       setUnreadCount(invoiceData.unreadCount ?? 0);
+      setUnbilled(invoiceData.unbilled ?? { items: [], totalCents: 0 });
       setOpenSession(invoiceData.openSession ?? null);
 
       if (sessionRes.ok) {
@@ -837,6 +849,40 @@ export function ClinicCash({
               ))}
             </ul>
           )}
+        </section>
+      ) : null}
+
+      {/* --- Cargos de consulta sin boleta ---
+          Son servicios ya aplicados al paciente que todavía no están en
+          ningún comprobante. Van antes de "Cobros del día" porque es lo
+          primero que la recepcionista necesita cerrar. */}
+      {unbilled.items.length > 0 ? (
+        <section className="form-card">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-semibold">Cargos de consulta sin cobrar</h2>
+            <span className="text-sm font-semibold text-[#b45309]">
+              {money(unbilled.totalCents)}
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-muted">
+            Anotados por el veterinario durante la atención. Se cobran en una boleta nueva desde la ficha
+            del paciente.
+          </p>
+          <ul className="mt-3 grid gap-1">
+            {unbilled.items.map((item) => (
+              <li
+                key={item.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#eef8f2] px-3 py-1.5 text-sm"
+              >
+                <span>
+                  {item.description}
+                  {item.quantity > 1 ? <span className="text-muted"> × {item.quantity}</span> : null}
+                  {item.petName ? <span className="text-muted"> · {item.petName}</span> : null}
+                </span>
+                <span className="tabular-nums">{money(item.quantity * item.unitPriceCents)}</span>
+              </li>
+            ))}
+          </ul>
         </section>
       ) : null}
 

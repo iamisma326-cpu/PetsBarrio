@@ -650,6 +650,13 @@ export const clinicalEntries = pgTable(
     weightKg: numeric("weight_kg", { precision: 5, scale: 2 }),
     temperatureC: numeric("temperature_c", { precision: 4, scale: 1 }),
     heartRateBpm: integer("heart_rate_bpm"),
+    /**
+     * Frecuencia respiratoria por minuto.
+     *
+     * Faltaba de las constantes: sin ella no se puede valorar un paciente
+     * con dificultad respiratoria, que es una de las urgencias más comunes.
+     */
+    respiratoryRateRpm: integer("respiratory_rate_rpm"),
     diagnosis: varchar("diagnosis", { length: 1000 }),
     treatment: varchar("treatment", { length: 1000 }),
     followUpOn: date("follow_up_on", { mode: "string" }),
@@ -667,6 +674,45 @@ export const clinicalEntries = pgTable(
     check(
       "clinical_entries_weight_valid",
       sql`${table.weightKg} IS NULL OR (${table.weightKg} > 0 AND ${table.weightKg} <= 200)`,
+    ),
+    check(
+      "clinical_entries_respiratory_valid",
+      sql`${table.respiratoryRateRpm} IS NULL OR ${table.respiratoryRateRpm} BETWEEN 4 AND 240`,
+    ),
+  ],
+);
+
+/**
+ * Líneas del plan de tratamiento de una atención.
+ *
+ * Hasta ahora el tratamiento era un solo campo de texto donde el veterinario
+ * escribía "Meloxicam 0.1 mg/kg cada 24 h por 5 días" y de ahí no se podía
+ * sacar nada: ni el medicamento, ni la duración, ni qué cobrar.
+ *
+ * Con líneas separadas el plan se puede imprimir, revisar y —sobre todo—
+ * cruzar con la receta y con el inventario sin volver a teclearlo.
+ */
+export const clinicalPlanLines = pgTable(
+  "clinical_plan_lines",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    entryId: uuid("entry_id")
+      .notNull()
+      .references(() => clinicalEntries.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+    /** Qué se administra: un medicamento, un alimento o un cuidado. */
+    item: varchar("item", { length: 160 }).notNull(),
+    dose: varchar("dose", { length: 80 }),
+    frequency: varchar("frequency", { length: 80 }),
+    durationDays: integer("duration_days"),
+    instructions: varchar("instructions", { length: 400 }),
+  },
+  (table) => [
+    index("clinical_plan_lines_entry_idx").on(table.entryId, table.position),
+    check("clinical_plan_lines_item_not_blank", sql`char_length(btrim(${table.item})) > 0`),
+    check(
+      "clinical_plan_lines_duration_valid",
+      sql`${table.durationDays} IS NULL OR ${table.durationDays} BETWEEN 1 AND 365`,
     ),
   ],
 );
