@@ -4,6 +4,7 @@ import { FilePlus2, FileText, Loader2, ShieldCheck } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
 import { ClinicAttachments } from "./clinic-attachments";
+import { ClinicWeightChart } from "./clinic-weight-chart";
 import { PrescriptionForm, PrescriptionList } from "./prescription-form";
 
 type Pet = {
@@ -373,7 +374,9 @@ export function ClinicPatientDetail({
             </div>
           </div>
         ) : (
-          <ol className="mt-4 grid gap-3">
+          <>
+            <ClinicWeightChart entries={entries} />
+            <ol className="mt-4 grid gap-3">
             {entries.map((entry) => (
               <li key={entry.id} className="form-card">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -411,7 +414,8 @@ export function ClinicPatientDetail({
                 </div>
               </li>
             ))}
-          </ol>
+            </ol>
+          </>
         )}
       </div>
     </div>

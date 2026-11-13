@@ -101,7 +101,7 @@ VALUES
   ('c0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000001',
    'c1000000-0000-4000-8000-000000000001', 'vacunacion', 'Vacunación antirrábica anual',
    'Paciente estable. Se aplicó vacuna antirrábica vía subcutánea en región interescapular. Observación de 20 minutos sin reacciones adversas. Tutor recibe carné actualizado.',
-   14.20, 38.30, 96, 'Paciente sano, esquema al día', 'Vacuna antirrábica 1 ml SC. Próximo refuerzo en 12 meses.',
+   14.80, 38.30, 96, 'Paciente sano, esquema al día', 'Vacuna antirrábica 1 ml SC. Próximo refuerzo en 12 meses.',
    now() - interval '5 days'),
   ('c0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000002',
    'c1000000-0000-4000-8000-000000000001', 'consulta', 'Control de peso y estado general',
