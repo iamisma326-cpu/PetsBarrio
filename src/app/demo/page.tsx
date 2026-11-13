@@ -120,7 +120,7 @@ export default function DemoPage() {
             {
               icon: Receipt,
               title: "Cobrar con comprobante",
-              body: "En Caja, abre el turno y cobra varios servicios en una sola boleta. El stock baja al cobrar.",
+              body: "En Caja, cobra varios servicios en una sola boleta y mira cómo baja el stock. También puedes emitir una boleta como pendiente y cobrarla después.",
             },
             {
               icon: Clock,
