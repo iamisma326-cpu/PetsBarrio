@@ -408,7 +408,13 @@ export const createInvoiceSchema = z.object({
     .min(1, "Agrega al menos un servicio al cobro.")
     .max(50, "Un comprobante no puede tener más de 50 líneas."),
   discountCents: z.number().int().min(0).max(100_000_00).default(0),
-  paymentMethod: z.enum(PAYMENT_METHOD_VALUES),
+  paymentMethod: z.enum(PAYMENT_METHOD_VALUES).optional(),
+  /**
+   * `draft` emite el comprobante sin cobrarlo (para que el cliente lo pague
+   * después); es el "Pendiente" que ya conoce la interfaz. `paid` lo cobra en
+   * el acto, que es el caso normal.
+   */
+  status: z.enum(["draft", "paid"]).default("paid"),
 });
 
 export const payInvoiceSchema = z.object({

@@ -907,7 +907,9 @@ export const invoiceLines = pgTable(
     description: varchar("description", { length: 200 }).notNull(),
     quantity: integer("quantity").notNull().default(1),
     unitPriceCents: integer("unit_price_cents").notNull(),
-    status: varchar("status", { length: 16 }).notNull().default("pending"),
+    // 'draft' y no 'pending': la cabecera del comprobante usa 'draft' para el
+    // pendiente, y tener dos nombres para lo mismo hacía fallar la emisión.
+    status: varchar("status", { length: 16 }).notNull().default("draft"),
     issuedOn: date("issued_on", { mode: "string" }).notNull(),
     paidAt: timestamp("paid_at", { withTimezone: true }),
     createdByMemberId: uuid("created_by_member_id").references(() => clinicMembers.id, {
@@ -918,7 +920,7 @@ export const invoiceLines = pgTable(
   (table) => [
     index("invoice_lines_clinic_issued_idx").on(table.clinicId, table.issuedOn),
     index("invoice_lines_invoice_idx").on(table.invoiceId),
-    check("invoice_lines_status_valid", sql`${table.status} IN ('pending', 'paid', 'void')`),
+    check("invoice_lines_status_valid", sql`${table.status} IN ('draft', 'paid', 'void')`),
     check("invoice_lines_quantity_valid", sql`${table.quantity} > 0`),
     check("invoice_lines_price_not_negative", sql`${table.unitPriceCents} >= 0`),
   ],

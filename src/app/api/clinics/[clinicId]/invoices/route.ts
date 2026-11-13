@@ -121,7 +121,7 @@ export async function POST(
     if (product.stockCurrent < line.quantity) {
       return NextResponse.json(
         {
-          error: `No hay stock suficiente de "${product.name}": quedan ${product.stockCurrent} y se intentan cobrar ${line.quantity}.`,
+          error: `No hay stock suficiente de "${product.name}": quedan ${product.stockCurrent} y el comprobante pide ${line.quantity}.`,
         },
         { status: 409 },
       );
@@ -130,11 +130,23 @@ export async function POST(
     productLines.push({ productId: line.productId, quantity: line.quantity });
   }
 
-  const openSession = await getOpenSession(clinicId);
-  if (!openSession) {
+  const willPayNow = input.data.status === "paid";
+
+  // Abrir la caja solo hace falta si se cobra en el acto. Emitir un
+  // comprobante pendiente no mueve dinero, así que puede hacerse con la caja
+  // cerrada; exigirlo obligaría a abrir un turno por un papel.
+  const openSession = willPayNow ? await getOpenSession(clinicId) : null;
+  if (willPayNow && !openSession) {
     return NextResponse.json(
       { error: "Abre la caja antes de cobrar, para que el arqueo del día cuadre." },
       { status: 409 },
+    );
+  }
+
+  if (willPayNow && !input.data.paymentMethod) {
+    return NextResponse.json(
+      { error: "Elige cómo se pagó el comprobante." },
+      { status: 400 },
     );
   }
 
@@ -151,14 +163,14 @@ export async function POST(
           petId: input.data.petId ?? null,
           clinicOwnerId: input.data.clinicOwnerId ?? null,
           appointmentId: input.data.appointmentId ?? null,
-          cashSessionId: openSession.id,
+          cashSessionId: openSession?.id ?? null,
           subtotalCents,
           discountCents,
           taxCents: 0,
           totalCents,
-          paymentMethod: input.data.paymentMethod,
-          status: "paid",
-          paidAt: new Date(),
+          paymentMethod: willPayNow ? (input.data.paymentMethod ?? null) : null,
+          status: willPayNow ? "paid" : "draft",
+          paidAt: willPayNow ? new Date() : null,
           createdByMemberId: access.memberId,
         })
         .returning({ id: invoices.id, number: invoices.number, series: invoices.series });
@@ -173,19 +185,20 @@ export async function POST(
             quantity: line.quantity,
             unitPriceCents: line.unitPriceCents,
             productId: line.productId ?? null,
-            status: "paid" as const,
+            status: willPayNow ? ("paid" as const) : ("draft" as const),
             issuedOn: new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(
               new Date(),
             ),
-            paidAt: new Date(),
+            paidAt: willPayNow ? new Date() : null,
             createdByMemberId: access.memberId,
           })),
         )
         .returning({ id: invoiceLines.id, productId: invoiceLines.productId });
 
-      // Descontar stock en la misma transacción: si el cobro falla no se
-      // descuenta nada, y si el descuento falla el cobro no se guarda.
-      await discountStockForInvoice(tx, {
+      // El stock se descuenta solo al cobrar. Un comprobante pendiente puede
+      // anularse o no pagarse nunca; descontar inventario por algo que no se
+      // vendió dejaría el almacén corto para otras ventas.
+      if (willPayNow) await discountStockForInvoice(tx, {
         clinicId,
         memberId: access.memberId,
         lines: insertedLines.map((line) => ({

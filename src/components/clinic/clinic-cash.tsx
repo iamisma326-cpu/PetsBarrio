@@ -123,6 +123,7 @@ export function ClinicCash({ clinicId, canManage }: { clinicId: string; canManag
   const [message, setMessage] = useState("");
   const [day, setDay] = useState(today);
   const [showCharge, setShowCharge] = useState(false);
+  const [emitAsPending, setEmitAsPending] = useState(false);
   const [closing, setClosing] = useState(false);
   const [voiding, setVoiding] = useState<string | null>(null);
   // Un comprobante puede tener varias líneas: consulta + vacuna + antipulgas
@@ -285,6 +286,7 @@ export function ClinicCash({ clinicId, canManage }: { clinicId: string; canManag
           lines: cleanLines,
           discountCents: solesToCents(String(form.get("discount") ?? "0")),
           paymentMethod: String(form.get("paymentMethod") ?? "efectivo"),
+          status: emitAsPending ? "draft" : "paid",
         }),
       });
       const result = await response.json();
@@ -295,10 +297,55 @@ export function ClinicCash({ clinicId, canManage }: { clinicId: string; canManag
       formEl.reset();
       setLines([{ key: "l1", description: "", quantity: "1", price: "" }]);
       setShowCharge(false);
-      setMessage(`Comprobante ${result.series}-${String(result.number).padStart(6, "0")} emitido.`);
+      setEmitAsPending(false);
+      setMessage(
+        emitAsPending
+          ? `Comprobante ${result.series}-${String(result.number).padStart(6, "0")} quedó pendiente de pago.`
+          : `Comprobante ${result.series}-${String(result.number).padStart(6, "0")} cobrado.`,
+      );
       await load();
     } catch {
       setError("No pudimos registrar el cobro. Revisa tu conexión.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function payInvoice(invoiceId: string) {
+    // El medio de pago define el arqueo: se pregunta en vez de asumir efectivo.
+    const method = window.prompt(
+      "¿Cómo se pagó? Escribe: efectivo, tarjeta, yape, plin o transferencia.",
+      "efectivo",
+    );
+    if (method === null) return;
+
+    const normalized = method.trim().toLowerCase();
+    if (!["efectivo", "tarjeta", "yape", "plin", "transferencia"].includes(normalized)) {
+      setError("Medio de pago no válido. Usa efectivo, tarjeta, yape, plin o transferencia.");
+      return;
+    }
+
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch(
+        `/api/clinics/${clinicId}/invoices/${invoiceId}/pay`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ paymentMethod: normalized }),
+        },
+      );
+      const result = await response.json();
+      if (!response.ok) {
+        setError(result.error ?? "No pudimos cobrar el comprobante.");
+        return;
+      }
+      setMessage("Comprobante cobrado y agregado al turno de caja.");
+      await load();
+    } catch {
+      setError("No pudimos cobrar el comprobante. Revisa tu conexión.");
     } finally {
       setBusy(false);
     }
@@ -830,10 +877,30 @@ export function ClinicCash({ clinicId, canManage }: { clinicId: string; canManag
               <div className="flex items-end">
                 <button type="submit" className="button button-primary" disabled={busy}>
                   {busy ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
-                  Cobrar
+                  {emitAsPending ? "Emitir pendiente" : "Cobrar"}
                 </button>
               </div>
             </div>
+
+            {/*
+              Emitir como pendiente sirve cuando el cliente se va sin pagar
+              (a cuenta, seguro, o vuelve después). El comprobante queda
+              listo y se cobra con un botón, sin reescribirlo.
+            */}
+            <label className="mt-3 flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={emitAsPending}
+                onChange={(event) => setEmitAsPending(event.target.checked)}
+                className="h-4 w-4 rounded border-[#cfe6da]"
+              />
+              <span>
+                Emitir sin cobrar (queda pendiente)
+                <span className="ml-1 text-xs text-muted">
+                  — no entra a caja ni descuenta stock todavía
+                </span>
+              </span>
+            </label>
           </form>
         ) : null}
 
@@ -889,6 +956,18 @@ export function ClinicCash({ clinicId, canManage }: { clinicId: string; canManag
                       ) : null}
                     </td>
                     <td className="py-2 text-right">
+                      {/* Un comprobante pendiente se puede cobrar: es el paso
+                          que cierra el ciclo entre emitir y entrar a caja. */}
+                      {canManage && invoice.status === "draft" ? (
+                        <button
+                          type="button"
+                          className="mr-3 text-xs font-semibold text-[#1e8449] hover:underline"
+                          onClick={() => void payInvoice(invoice.id)}
+                          disabled={busy}
+                        >
+                          Cobrar
+                        </button>
+                      ) : null}
                       {canManage && invoice.status === "paid" ? (
                         voiding === invoice.id ? (
                           <span className="flex items-center justify-end gap-1">
