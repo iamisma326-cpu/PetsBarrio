@@ -606,6 +606,170 @@ export const prescriptions = pgTable(
 );
 
 /**
+ * Internamiento hospitalario.
+ *
+ * Un paciente internado no se atiende en una sola consulta: se le toman
+ * constantes varias veces al día, se le ponen fluidos que duran horas y cada
+ * día evoluciona. Guardar eso en el texto libre de una atención perdería la
+ * serie temporal, que es justo lo que permite ver si mejora.
+ */
+export const internamientos = pgTable(
+  "internamientos",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    petId: uuid("pet_id")
+      .notNull()
+      .references(() => pets.id, { onDelete: "cascade" }),
+    clinicalEntryId: uuid("clinical_entry_id").references(() => clinicalEntries.id, {
+      onDelete: "set null",
+    }),
+    responsableMemberId: uuid("responsable_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+    motivoIngreso: varchar("motivo_ingreso", { length: 400 }).notNull(),
+    diagnosticoIngreso: varchar("diagnostico_ingreso", { length: 600 }),
+    // Jaula, corral o número de box. Sirve para saber dónde está el paciente
+    // sin tener que preguntar en el turno.
+    ubicacion: varchar("ubicacion", { length: 120 }),
+    estado: varchar("estado", { length: 20 }).notNull().default("activo"),
+    ingresadoAt: timestamp("ingresado_at", { withTimezone: true }).notNull(),
+    altaAt: timestamp("alta_at", { withTimezone: true }),
+    notas: varchar("notas", { length: 2000 }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("internamientos_clinic_estado_idx").on(table.clinicId, table.estado, table.ingresadoAt),
+    index("internamientos_pet_idx").on(table.clinicId, table.petId, table.ingresadoAt),
+    check(
+      "internamientos_estado_valid",
+      sql`${table.estado} IN ('activo', 'alta', 'fallecido', 'cancelado')`,
+    ),
+    // Un internamiento sin alta no puede tener fecha de alta y viceversa: si
+    // no coinciden, el estado quedó sin actualizar.
+    check(
+      "internamientos_alta_coherente",
+      sql`(${table.altaAt} IS NOT NULL) = (${table.estado} IN ('alta', 'fallecido'))`,
+    ),
+  ],
+);
+
+/** Constantes vitales tomadas durante el internamiento, en serie temporal. */
+export const internamientoEvoluciones = pgTable(
+  "internamiento_evoluciones",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    internamientoId: uuid("internamiento_id")
+      .notNull()
+      .references(() => internamientos.id, { onDelete: "cascade" }),
+    registradoAt: timestamp("registrado_at", { withTimezone: true }).notNull().defaultNow(),
+    pesoKg: numeric("peso_kg", { precision: 5, scale: 2 }),
+    temperaturaC: numeric("temperatura_c", { precision: 4, scale: 1 }),
+    fcLpm: integer("fc_lpm"),
+    frRpm: integer("fr_rpm"),
+    // Presión arterial sistólica y diastólica. La media se calcula, no se
+    // guarda, para que no pueda contradecir a las otras dos.
+    pas: integer("pas"),
+    pad: integer("pad"),
+    // Tiempo de llenado capilar: el signo más rápido de shock o
+    // deshidratación.
+    tllcSegundos: numeric("tllc_segundos", { precision: 4, scale: 1 }),
+    deshidratacionPct: numeric("deshidratacion_pct", { precision: 4, scale: 1 }),
+    evolucion: varchar("evolucion", { length: 2000 }),
+    createdByMemberId: uuid("created_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+  },
+  (table) => [
+    index("internamiento_evoluciones_idx").on(table.internamientoId, table.registradoAt),
+  ],
+);
+
+/** Fluidoterapia aplicada al paciente internado. */
+export const internamientoFluidos = pgTable(
+  "internamiento_fluidos",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    internamientoId: uuid("internamiento_id")
+      .notNull()
+      .references(() => internamientos.id, { onDelete: "cascade" }),
+    registradoAt: timestamp("registrado_at", { withTimezone: true }).notNull().defaultNow(),
+    solucion: varchar("solucion", { length: 160 }).notNull(),
+    // Cristaloide o coloide: cambia cuánto volumen se puede pasar y cuánto
+    // tarda en salir del vaso.
+    tipo: varchar("tipo", { length: 20 }).notNull().default("cristaloide"),
+    via: varchar("via", { length: 20 }).notNull().default("iv_periferica"),
+    volumenMl: integer("volumen_ml"),
+    goteoGttMin: integer("goteo_gtt_min"),
+    duracionHoras: numeric("duracion_horas", { precision: 5, scale: 1 }),
+    aditivos: varchar("aditivos", { length: 400 }),
+    createdByMemberId: uuid("created_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+  },
+  (table) => [
+    index("internamiento_fluidos_idx").on(table.internamientoId, table.registradoAt),
+    check(
+      "internamiento_fluidos_tipo_valid",
+      sql`${table.tipo} IN ('cristaloide', 'coloide', 'mantenimiento', 'otro')`,
+    ),
+    check(
+      "internamiento_fluidos_via_valid",
+      sql`${table.via} IN ('iv_periferica', 'iv_central', 'intraosea', 'oral')`,
+    ),
+  ],
+);
+
+/** Signos clínicos observados: heces, orina, vómito, mucosas, consumo. */
+export const internamientoSignos = pgTable(
+  "internamiento_signos",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    internamientoId: uuid("internamiento_id")
+      .notNull()
+      .references(() => internamientos.id, { onDelete: "cascade" }),
+    registradoAt: timestamp("registrado_at", { withTimezone: true }).notNull().defaultNow(),
+    mucosas: varchar("mucosas", { length: 20 }),
+    heces: varchar("heces", { length: 20 }),
+    // Escala de Bristol (1-7): describe la consistencia de las heces sin
+    // depender de adjetivos que cada uno interpreta distinto.
+    bristol: integer("bristol"),
+    vomito: integer("vomito"),
+    diarrea: integer("diarrea"),
+    orinaMl: integer("orina_ml"),
+    agua: varchar("agua", { length: 12 }),
+    alimento: varchar("alimento", { length: 12 }),
+    glucemiaMgDl: integer("glucemia_mg_dl"),
+    notas: varchar("notas", { length: 600 }),
+    createdByMemberId: uuid("created_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+  },
+  (table) => [
+    index("internamiento_signos_idx").on(table.internamientoId, table.registradoAt),
+    check(
+      "internamiento_signos_mucosas_valid",
+      sql`${table.mucosas} IS NULL OR ${table.mucosas} IN ('rosadas', 'rosadas_palidas', 'palidas', 'cianoticas', 'ictericas', 'congestionadas', 'hemorragicas')`,
+    ),
+    check(
+      "internamiento_signos_heces_valid",
+      sql`${table.heces} IS NULL OR ${table.heces} IN ('normal', 'pastosa', 'diarrea', 'hemorragica', 'melena', 'ausente')`,
+    ),
+    check(
+      "internamiento_signos_bristol_valid",
+      sql`${table.bristol} IS NULL OR ${table.bristol} BETWEEN 1 AND 7`,
+    ),
+    check(
+      "internamiento_signos_consumo_valid",
+      sql`(${table.agua} IS NULL OR ${table.agua} IN ('ausente', 'poco', 'normal', 'abundante')) AND (${table.alimento} IS NULL OR ${table.alimento} IN ('ausente', 'poco', 'normal', 'abundante'))`,
+    ),
+  ],
+);
+
+/**
  * Pedido de laboratorio.
  *
  * Un pedido agrupa varios exámenes que salen juntos: en la práctica el

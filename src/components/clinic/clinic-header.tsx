@@ -24,6 +24,9 @@ const TABS: Tab[] = [
   // Laboratorio va junto a Vacunas: también es trabajo clínico de seguimiento
   // (qué falta por volver), no administración.
   { segment: "/laboratorio", label: "Laboratorio" },
+  // Hospitalización va tras Laboratorio: es el otro trabajo que no se cierra
+  // en la consulta, el que hay que revisar en el turno.
+  { segment: "/hospitalizacion", label: "Hospitalización" },
   { segment: "/inventario", label: "Inventario" },
   { segment: "/caja", label: "Caja" },
   // Reportes va después de Caja: es el análisis de lo que se cobró. Solo la
