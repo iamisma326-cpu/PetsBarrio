@@ -178,4 +178,55 @@ VALUES
    'b5640d04-a077-49c7-b823-ef1dff642fd3', NULL, 'Limpieza dental',
    1, 18000, 'paid', CURRENT_DATE - 2);
 
+-- ----------------------------------------------------------------------
+-- Inventario: catalogo con distintos estados
+--
+-- Un producto bajo minimo, uno sin stock, uno por vencer y el resto sano:
+-- asi la demo muestra las alertas sin tener que provocarlas.
+-- ----------------------------------------------------------------------
+INSERT INTO clinic_products (id, clinic_id, sku, name, category, unit, price_cents, cost_cents, stock_min, expires_on)
+VALUES
+  ('aa000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001', 'VAC-RAB', 'Vacuna antirrábica', 'vacuna', 'dosis', 4500, 2400, 5, CURRENT_DATE + 200),
+  ('aa000000-0000-4000-8000-000000000002', 'c0000000-0000-4000-8000-000000000001', 'VAC-SEX', 'Vacuna séxtuple canina', 'vacuna', 'dosis', 7000, 4100, 5, CURRENT_DATE + 25),
+  ('aa000000-0000-4000-8000-000000000003', 'c0000000-0000-4000-8000-000000000001', 'MED-MEL', 'Meloxicam 0.5 mg/ml', 'medicamento', 'frasco', 3800, 1900, 4, CURRENT_DATE + 400),
+  ('aa000000-0000-4000-8000-000000000004', 'c0000000-0000-4000-8000-000000000001', 'MED-ANT', 'Antipulgas pipeta', 'medicamento', 'unidad', 2500, 1200, 6, CURRENT_DATE + 300),
+  ('aa000000-0000-4000-8000-000000000005', 'c0000000-0000-4000-8000-000000000001', 'ALI-RC', 'Alimento renal canino 2 kg', 'alimento', 'bolsa', 8900, 5600, 3, CURRENT_DATE + 500),
+  ('aa000000-0000-4000-8000-000000000006', 'c0000000-0000-4000-8000-000000000001', 'INS-GAS', 'Gasa estéril 10x10', 'insumo', 'paquete', 800, 350, 10, NULL)
+ON CONFLICT (id) DO NOTHING;
+
+-- Movimientos: el stock sale del historial, no se escribe a mano.
+INSERT INTO stock_movements (clinic_id, product_id, delta, reason, note)
+VALUES
+  ('c0000000-0000-4000-8000-000000000001', 'aa000000-0000-4000-8000-000000000001', 18, 'compra', 'Compra inicial'),
+  ('c0000000-0000-4000-8000-000000000001', 'aa000000-0000-4000-8000-000000000001', -3, 'venta', NULL),
+  ('c0000000-0000-4000-8000-000000000001', 'aa000000-0000-4000-8000-000000000002', 12, 'compra', 'Compra inicial'),
+  ('c0000000-0000-4000-8000-000000000001', 'aa000000-0000-4000-8000-000000000002', -9, 'venta', NULL),
+  ('c0000000-0000-4000-8000-000000000001', 'aa000000-0000-4000-8000-000000000003', 6, 'compra', 'Compra inicial'),
+  ('c0000000-0000-4000-8000-000000000001', 'aa000000-0000-4000-8000-000000000003', -2, 'venta', NULL),
+  ('c0000000-0000-4000-8000-000000000001', 'aa000000-0000-4000-8000-000000000004', 10, 'compra', 'Compra inicial'),
+  ('c0000000-0000-4000-8000-000000000001', 'aa000000-0000-4000-8000-000000000004', -10, 'venta', NULL),
+  ('c0000000-0000-4000-8000-000000000001', 'aa000000-0000-4000-8000-000000000005', 5, 'compra', 'Compra inicial'),
+  ('c0000000-0000-4000-8000-000000000001', 'aa000000-0000-4000-8000-000000000006', 20, 'compra', 'Compra inicial'),
+  ('c0000000-0000-4000-8000-000000000001', 'aa000000-0000-4000-8000-000000000006', -16, 'venta', NULL);
+
+-- ----------------------------------------------------------------------
+-- Recetas: una emitida y lista para imprimir
+-- ----------------------------------------------------------------------
+INSERT INTO prescriptions (id, clinic_id, clinical_entry_id, pet_id, prescribed_by_member_id, instructions, valid_until)
+SELECT 'ab000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001',
+       e.id, 'd0000000-0000-4000-8000-000000000001',
+       (SELECT id FROM clinic_members WHERE clinic_id = 'c0000000-0000-4000-8000-000000000001' AND role = 'owner' LIMIT 1),
+       'Administrar con alimento. Regresar si la lesión no mejora en 5 días.',
+       CURRENT_DATE + 30
+FROM clinical_entries e
+WHERE e.pet_id = 'd0000000-0000-4000-8000-000000000001'
+  AND e.clinic_id = 'c0000000-0000-4000-8000-000000000001'
+LIMIT 1
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO prescription_items (prescription_id, position, medication_name, presentation, dose, frequency, duration_days, quantity)
+SELECT 'ab000000-0000-4000-8000-000000000001', 0, 'Meloxicam', 'Suspensión oral 0.5 mg/ml',
+       '0.2 ml/kg una vez al día', 'Cada 24 horas', 5, '1 frasco'
+WHERE EXISTS (SELECT 1 FROM prescriptions WHERE id = 'ab000000-0000-4000-8000-000000000001');
+
 COMMIT;

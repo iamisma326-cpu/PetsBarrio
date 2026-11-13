@@ -1,6 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Building2, Lock, PawPrint } from "lucide-react";
+import {
+  ArrowRight,
+  Building2,
+  Clock,
+  FileText,
+  Lock,
+  Package,
+  PawPrint,
+  Receipt,
+  Stethoscope,
+} from "lucide-react";
 
 import { LandingFooter, LandingHeader } from "@/components/landing-chrome";
 
@@ -16,7 +26,7 @@ const accounts = [
     title: "Panel de clínica",
     email: "vet@demo.vetbarrio.pe",
     password: "VetBarrio2026!",
-    note: "Veterinaria Huellitas (San Borja). Agenda con citas pendientes, 3 pacientes con historia clínica y caja del día.",
+    note: "Veterinaria Huellitas (San Borja). Agenda con citas pendientes, pacientes con historia clínica, inventario con alertas, recetas imprimibles y caja del día.",
     href: "/auth/sign-in",
     cta: "Entrar como veterinaria",
   },
@@ -79,6 +89,61 @@ export default function DemoPage() {
                   {account.cta} <ArrowRight size={16} aria-hidden="true" />
                 </Link>
               </article>
+            );
+          })}
+        </div>
+
+        {/* Qué probar: guía rápida para quien abre el demo por primera vez. */}
+        <h2 className="mt-10 text-xl font-bold text-ink">Qué puedes probar</h2>
+        <p className="mt-1 text-sm text-muted">
+          Recorre el flujo completo de una clínica, desde que llega el paciente hasta que se
+          entrega la receta impresa.
+        </p>
+
+        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          {[
+            {
+              icon: Stethoscope,
+              title: "Registrar una atención",
+              body: "En Pacientes, abre la ficha de Rocky y agrega una consulta con diagnóstico y tratamiento.",
+            },
+            {
+              icon: FileText,
+              title: "Emitir una receta",
+              body: "Desde la ficha, emite una receta con varios medicamentos e imprímela con sello y rúbrica.",
+            },
+            {
+              icon: Package,
+              title: "Ver el inventario",
+              body: "En Inventario hay vacunas por vencer y un producto agotado: las alertas se calculan solas.",
+            },
+            {
+              icon: Receipt,
+              title: "Cobrar con comprobante",
+              body: "En Caja, abre el turno y cobra varios servicios en una sola boleta. El stock baja al cobrar.",
+            },
+            {
+              icon: Clock,
+              title: "Cerrar y arquear la caja",
+              body: "Al cerrar el turno el sistema compara lo contado con lo esperado y muestra la diferencia.",
+            },
+            {
+              icon: PawPrint,
+              title: "Probar como tutor",
+              body: "Con la cuenta de tutor, revisa el pasaporte de Rocky y solicita una cita a una clínica.",
+            },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <div key={item.title} className="form-card">
+                <div className="flex items-center gap-2.5">
+                  <span className="grid size-8 place-items-center rounded-lg bg-[#e8f8ee] text-[#27ae60]">
+                    <Icon size={16} aria-hidden="true" />
+                  </span>
+                  <h3 className="font-semibold text-ink">{item.title}</h3>
+                </div>
+                <p className="mt-2 text-sm leading-relaxed text-muted">{item.body}</p>
+              </div>
             );
           })}
         </div>
