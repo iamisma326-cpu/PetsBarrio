@@ -22,7 +22,7 @@
     "@neon/realtime": "^0.1.2",
     "@neon/realtime-drizzle": "^0.1.0",
     "@neon/realtime-react": "^0.1.1",
-    "@sparticuz/chromium": "^153.0.0",
+    "@sparticuz/chromium-min": "^153.0.0",
     "@tensorflow-models/mobilenet": "^2.1.1",
     "@tensorflow/tfjs": "^4.22.0",
     "@types/pg": "^8.23.1",

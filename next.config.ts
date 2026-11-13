@@ -9,17 +9,11 @@ const nextConfig: NextConfig = {
       },
     },
   },
-  // Chromium vive fuera del bundle. Si el empaquetador lo reubica, su binario
-  // deja de estar en la ruta que espera y la generación de PDF falla en
-  // producción con "the input directory does not exist".
-  serverExternalPackages: ["@sparticuz/chromium", "puppeteer-core"],
-  // Vercel no copia `node_modules` completo a la función: solo lo que el
-  // rastreo detecta como importado. El binario de Chromium se lee en tiempo
-  // de ejecución y no aparece en ningún `import`, así que hay que declararlo
-  // a mano o la función arranca sin el ejecutable.
-  outputFileTracingIncludes: {
-    "/b/[token]": ["./node_modules/@sparticuz/chromium/bin/**"],
-  },
+  // Chromium vive fuera del bundle para que el empaquetador no lo reubique.
+  // Se usa `chromium-min`: trae solo el código, porque el binario de 67 MB se
+  // descarga a /tmp en tiempo de ejecución y así nunca compite con el límite
+  // de 250 MB por función.
+  serverExternalPackages: ["puppeteer-core", "@sparticuz/chromium-min"],
 };
 
 export default nextConfig;

@@ -8,9 +8,22 @@ import "server-only";
  * con `pdf-lib` sería un segundo diseño que se desincroniza del primero.
  *
  * En Vercel no cabe un Chrome completo (límite de 250 MB por función), así
- * que se usa `@sparticuz/chromium`, una build comprimida para Lambda. En
- * local se usa el Chrome de la máquina para no descargar nada.
+ * que se usa `@sparticuz/chromium-min`, que no trae el binario dentro: lo
+ * descarga a `/tmp` desde un release. Esa variante evita el problema del
+ * empaquetado, porque el archivo de 67 MB nunca tiene que sobrevivir al
+ * rastreo de dependencias ni al límite de tamaño de la función.
+ *
+ * En local se usa el Chrome de la máquina para no descargar nada.
  */
+
+/**
+ * Binario de Chromium para entornos serverless.
+ *
+ * Debe coincidir con la versión instalada de `@sparticuz/chromium-min`: un
+ * pack de otra versión puede no arrancar contra el `puppeteer-core` actual.
+ */
+const CHROMIUM_PACK_URL =
+  "https://github.com/Sparticuz/chromium/releases/download/v153.0.0/chromium-v153.0.0-pack.x64.tar";
 
 export type PdfOptions = {
   html: string;
@@ -32,10 +45,10 @@ async function launchBrowser() {
     });
   }
 
-  const { default: chromium } = await import("@sparticuz/chromium");
+  const { default: chromium } = await import("@sparticuz/chromium-min");
   return puppeteer.default.launch({
     args: chromium.args,
-    executablePath: await chromium.executablePath(),
+    executablePath: await chromium.executablePath(CHROMIUM_PACK_URL),
     headless: true,
   });
 }
