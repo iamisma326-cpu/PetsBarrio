@@ -2,9 +2,10 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 import { db } from "@/db/client";
-import { clinicMembers, clinics } from "@/db/schema";
+import { clinicMembers, clinics, people } from "@/db/schema";
 import { auth } from "@/lib/auth/server";
 import { listUserClinics } from "@/lib/clinic/access";
+import { composeDisplayName, normalizePersonName } from "@/lib/identity/names";
 import { createClinicSchema } from "@/lib/validation/clinic";
 
 export const runtime = "nodejs";
@@ -61,11 +62,30 @@ export async function POST(request: Request) {
         description: input.data.description || null,
       });
 
+      // El nombre del dueño se guarda en `people`; `display_name` se deriva.
+      const ownerName = normalizePersonName({
+        title: input.data.ownerTitle,
+        givenNames: input.data.ownerGivenNames,
+        paternalSurname: input.data.ownerPaternalSurname,
+        maternalSurname: input.data.ownerMaternalSurname,
+      });
+
+      const [ownerPerson] = await tx
+        .insert(people)
+        .values({
+          title: ownerName.title,
+          givenNames: ownerName.givenNames,
+          paternalSurname: ownerName.paternalSurname,
+          maternalSurname: ownerName.maternalSurname,
+        })
+        .returning({ id: people.id });
+
       await tx.insert(clinicMembers).values({
         clinicId,
         userId: session.user.id,
         role: "owner",
-        displayName: input.data.ownerDisplayName,
+        personId: ownerPerson.id,
+        displayName: composeDisplayName(ownerName),
         licenseNumber: input.data.licenseNumber || null,
       });
     });

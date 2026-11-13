@@ -3,7 +3,9 @@ import "server-only";
 import { and, eq, isNull } from "drizzle-orm";
 
 import { db } from "@/db/client";
-import { clinicMembers, clinicPatients, clinics, pets } from "@/db/schema";
+import { clinicMembers, clinicPatients, clinics, people, pets } from "@/db/schema";
+import type { PersonNameInput } from "@/lib/identity/names";
+import { composeDisplayName } from "@/lib/identity/names";
 
 export type ClinicRole = "owner" | "vet" | "assistant" | "reception";
 
@@ -17,10 +19,62 @@ export type ClinicAccess = {
   clinicId: string;
   memberId: string;
   role: ClinicRole;
+  /** Nombre armado desde `people` (tratamiento + nombres + apellidos). */
   displayName: string;
+  /** Partes del nombre, para formularios de edicion. */
+  person: (PersonNameInput & { id: string | null; needsReview: boolean }) | null;
   clinicName: string;
   clinicSlug: string;
 };
+
+/**
+ * Columnas y join compartidos para leer al miembro junto con su persona.
+ * LEFT JOIN porque `person_id` puede ser null si la fila se creo antes de la
+ * migracion; en ese caso se recurre a `display_name` como respaldo.
+ */
+const memberPersonSelection = {
+  personId: people.id,
+  personTitle: people.title,
+  personGivenNames: people.givenNames,
+  personPaternalSurname: people.paternalSurname,
+  personMaternalSurname: people.maternalSurname,
+  personNeedsReview: people.needsReview,
+  legacyDisplayName: clinicMembers.displayName,
+} as const;
+
+type MemberPersonRow = {
+  personId: string | null;
+  personTitle: string | null;
+  personGivenNames: string | null;
+  personPaternalSurname: string | null;
+  personMaternalSurname: string | null;
+  personNeedsReview: boolean | null;
+  legacyDisplayName: string;
+};
+
+/** Arma el nombre y las partes desde la fila unida. */
+function toPerson(row: MemberPersonRow): ClinicAccess["person"] {
+  if (!row.personId) return null;
+  return {
+    id: row.personId,
+    title: row.personTitle,
+    givenNames: row.personGivenNames ?? "",
+    paternalSurname: row.personPaternalSurname ?? "",
+    maternalSurname: row.personMaternalSurname ?? "",
+    needsReview: row.personNeedsReview ?? false,
+  };
+}
+
+/**
+ * Nombre para mostrar. `people` es la fuente de verdad; `display_name` solo
+ * actua como respaldo si la persona no esta vinculada todavia.
+ */
+function resolveDisplayName(row: MemberPersonRow): string {
+  const person = toPerson(row);
+  if (!person) return row.legacyDisplayName;
+  const composed = composeDisplayName(person);
+  return composed || row.legacyDisplayName;
+}
 
 /** Devuelve el acceso de un usuario a una clínica concreta. */
 export async function getClinicAccess(userId: string, clinicId: string): Promise<ClinicAccess | null> {
@@ -31,17 +85,26 @@ export async function getClinicAccess(userId: string, clinicId: string): Promise
       clinicSlug: clinics.slug,
       memberId: clinicMembers.id,
       role: clinicMembers.role,
-      displayName: clinicMembers.displayName,
+      ...memberPersonSelection,
     })
     .from(clinicMembers)
     .innerJoin(clinics, eq(clinics.id, clinicMembers.clinicId))
+    .leftJoin(people, eq(people.id, clinicMembers.personId))
     .where(
       and(eq(clinicMembers.userId, userId), eq(clinicMembers.clinicId, clinicId), eq(clinicMembers.isActive, true)),
     )
     .limit(1);
 
   if (!row) return null;
-  return { ...row, role: row.role as ClinicRole };
+  return {
+    clinicId: row.clinicId,
+    clinicName: row.clinicName,
+    clinicSlug: row.clinicSlug,
+    memberId: row.memberId,
+    role: row.role as ClinicRole,
+    displayName: resolveDisplayName(row),
+    person: toPerson(row),
+  };
 }
 
 /** Todas las clínicas donde el usuario es miembro activo. */
@@ -53,14 +116,23 @@ export async function listUserClinics(userId: string): Promise<ClinicAccess[]> {
       clinicSlug: clinics.slug,
       memberId: clinicMembers.id,
       role: clinicMembers.role,
-      displayName: clinicMembers.displayName,
+      ...memberPersonSelection,
     })
     .from(clinicMembers)
     .innerJoin(clinics, eq(clinics.id, clinicMembers.clinicId))
+    .leftJoin(people, eq(people.id, clinicMembers.personId))
     .where(and(eq(clinicMembers.userId, userId), eq(clinicMembers.isActive, true)))
     .orderBy(clinics.name);
 
-  return rows.map((row) => ({ ...row, role: row.role as ClinicRole }));
+  return rows.map((row) => ({
+    clinicId: row.clinicId,
+    clinicName: row.clinicName,
+    clinicSlug: row.clinicSlug,
+    memberId: row.memberId,
+    role: row.role as ClinicRole,
+    displayName: resolveDisplayName(row),
+    person: toPerson(row),
+  }));
 }
 
 export function canWriteClinicalRecords(role: ClinicRole): boolean {

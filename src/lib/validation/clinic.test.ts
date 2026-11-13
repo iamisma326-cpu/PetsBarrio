@@ -12,7 +12,10 @@ describe("createClinicSchema", () => {
   const base = {
     name: "Veterinaria San Martín",
     slug: "veterinaria-san-martin",
-    ownerDisplayName: "Dra. Ana Quispe",
+    ownerTitle: "Dra.",
+    ownerGivenNames: "Ana María",
+    ownerPaternalSurname: "Quispe",
+    ownerMaternalSurname: "Ramos",
   };
 
   it("acepta una clínica válida y recorta espacios", () => {
@@ -29,6 +32,22 @@ describe("createClinicSchema", () => {
   it("rechaza un correo inválido pero acepta cadena vacía", () => {
     expect(createClinicSchema.safeParse({ ...base, email: "no-es-correo" }).success).toBe(false);
     expect(createClinicSchema.safeParse({ ...base, email: "" }).success).toBe(true);
+  });
+
+  it("exige apellido paterno y materno por separado", () => {
+    expect(createClinicSchema.safeParse({ ...base, ownerPaternalSurname: "" }).success).toBe(false);
+    expect(createClinicSchema.safeParse({ ...base, ownerMaternalSurname: "" }).success).toBe(false);
+  });
+
+  it("rechaza el nombre completo metido en los nombres", () => {
+    // El segundo apellido sigue siendo obligatorio aunque los nombres traigan todo.
+    expect(
+      createClinicSchema.safeParse({
+        ...base,
+        ownerGivenNames: "Dra. Ana Quispe",
+        ownerMaternalSurname: "",
+      }).success,
+    ).toBe(false);
   });
 });
 

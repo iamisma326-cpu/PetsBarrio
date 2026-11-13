@@ -1,7 +1,10 @@
 "use client";
 
-import { Loader2, Plus, Save, Users } from "lucide-react";
+import { Loader2, Plus, Save, UserRound, Users } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useState } from "react";
+
+import { PersonNameInput, isIncompleteName } from "./person-name-input";
 
 type Clinic = {
   id: string;
@@ -55,7 +58,21 @@ const ROLE_LABELS: Record<string, string> = {
 const money = (cents: number) =>
   new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN" }).format(cents / 100);
 
-export function ClinicSettings({ clinicId, canAdminister }: { clinicId: string; canAdminister: boolean }) {
+type ClinicSettingsProps = {
+  clinicId: string;
+  canAdminister: boolean;
+  /** Persona del usuario en sesión: permite corregir nombres y apellidos. */
+  person: {
+    id: string | null;
+    title?: string | null;
+    givenNames: string;
+    paternalSurname: string;
+    maternalSurname: string;
+    needsReview: boolean;
+  } | null;
+};
+
+export function ClinicSettings({ clinicId, canAdminister, person }: ClinicSettingsProps) {
   const [clinic, setClinic] = useState<Clinic | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [services, setServices] = useState<Service[]>([]);
@@ -63,6 +80,7 @@ export function ClinicSettings({ clinicId, canAdminister }: { clinicId: string; 
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   const [busy, setBusy] = useState("");
+  const router = useRouter();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -171,6 +189,41 @@ export function ClinicSettings({ clinicId, canAdminister }: { clinicId: string; 
     }
   }
 
+  async function saveMyName(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy("name");
+    setError("");
+    setSaved("");
+    const formEl = event.currentTarget;
+    const form = new FormData(formEl);
+
+    try {
+      const response = await fetch("/api/profile/name", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: String(form.get("myTitle") ?? ""),
+          givenNames: String(form.get("myGivenNames") ?? ""),
+          paternalSurname: String(form.get("myPaternalSurname") ?? ""),
+          maternalSurname: String(form.get("myMaternalSurname") ?? ""),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setError(result.error ?? "No pudimos guardar tu nombre.");
+        return;
+      }
+      setSaved("Nombre actualizado.");
+      formEl.blur();
+      await load();
+      router.refresh();
+    } catch {
+      setError("No pudimos guardar tu nombre. Revisa tu conexión.");
+    } finally {
+      setBusy("");
+    }
+  }
+
   if (loading) {
     return (
       <div className="form-card mt-6">
@@ -260,6 +313,44 @@ export function ClinicSettings({ clinicId, canAdminister }: { clinicId: string; 
           <p className="text-xs text-muted">Solo el dueño puede editar los datos de la clínica.</p>
         )}
       </form>
+
+      <section className="form-card">
+        <div className="flex items-center gap-2">
+          <UserRound size={17} className="text-[#2ecc71]" aria-hidden="true" />
+          <h2 className="font-semibold">Mi nombre</h2>
+        </div>
+
+        {isIncompleteName(person ?? {}) ? (
+          <p className="mt-2 rounded-xl bg-[#fff7e6] px-3 py-2 text-xs text-[#8a5a00]">
+            Tus apellidos están incompletos. Complétalos para que aparezcan en las recetas y
+            documentos que emitas.
+          </p>
+        ) : (
+          <p className="mt-1 text-xs text-muted">
+            Este nombre aparece en la historia clínica y en los documentos de la clínica.
+          </p>
+        )}
+
+        <form className="mt-4 grid gap-4" onSubmit={saveMyName}>
+          <PersonNameInput
+            titleKey="myTitle"
+            givenNamesKey="myGivenNames"
+            paternalSurnameKey="myPaternalSurname"
+            maternalSurnameKey="myMaternalSurname"
+            defaults={{
+              title: person?.title ?? "",
+              givenNames: person?.givenNames ?? "",
+              paternalSurname:
+                person?.paternalSurname === "NO REGISTRA" ? "" : person?.paternalSurname ?? "",
+              maternalSurname:
+                person?.maternalSurname === "NO REGISTRA" ? "" : person?.maternalSurname ?? "",
+            }}
+          />
+          <button type="submit" className="button button-primary w-fit" disabled={busy === "name"}>
+            {busy === "name" ? "Guardando…" : "Guardar mi nombre"}
+          </button>
+        </form>
+      </section>
 
       <section className="form-card">
         <h2 className="font-semibold">Servicios</h2>

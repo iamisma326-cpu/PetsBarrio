@@ -3,6 +3,8 @@
 import { Building2, Plus, Stethoscope } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+
+import { PersonNameInput } from "./person-name-input";
 import { FormEvent, useState } from "react";
 
 type Clinic = {
@@ -56,7 +58,10 @@ export function ClinicOnboarding({ clinics }: { clinics: Clinic[] }) {
           email: String(form.get("email") ?? ""),
           district: String(form.get("district") ?? ""),
           address: String(form.get("address") ?? ""),
-          ownerDisplayName: String(form.get("ownerDisplayName") ?? ""),
+          ownerTitle: String(form.get("ownerTitle") ?? ""),
+          ownerGivenNames: String(form.get("ownerGivenNames") ?? ""),
+          ownerPaternalSurname: String(form.get("ownerPaternalSurname") ?? ""),
+          ownerMaternalSurname: String(form.get("ownerMaternalSurname") ?? ""),
           licenseNumber: String(form.get("licenseNumber") ?? ""),
         }),
       });
@@ -148,16 +153,13 @@ export function ClinicOnboarding({ clinics }: { clinics: Clinic[] }) {
               <span className="mt-1.5 block text-xs text-muted">Aparecerá en tu enlace público.</span>
             </label>
 
-            <label className="block">
-              <span className="field-label">Tu nombre en la clínica</span>
-              <input
-                name="ownerDisplayName"
-                required
-                maxLength={120}
-                className="field-control"
-                placeholder="Dra. Ana Quispe"
-              />
-            </label>
+            <PersonNameInput
+              titleKey="ownerTitle"
+              givenNamesKey="ownerGivenNames"
+              paternalSurnameKey="ownerPaternalSurname"
+              maternalSurnameKey="ownerMaternalSurname"
+              hint="Usaremos tu nombre y apellidos en las recetas y documentos de la clínica."
+            />
 
             <label className="block">
               <span className="field-label">Colegiatura (opcional)</span>

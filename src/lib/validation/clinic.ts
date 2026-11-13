@@ -18,7 +18,11 @@ export const createClinicSchema = z.object({
   district: trimmed(100).optional(),
   city: trimmed(100).optional(),
   description: trimmed(600).optional(),
-  ownerDisplayName: trimmed(120).min(2, "Escribe tu nombre en la clínica."),
+  // El nombre del dueño ya no es un campo libre: nombres y dos apellidos.
+  ownerTitle: trimmed(12).optional(),
+  ownerGivenNames: trimmed(120).min(2, "Escribe tus nombres."),
+  ownerPaternalSurname: trimmed(60).min(2, "Escribe tu apellido paterno."),
+  ownerMaternalSurname: trimmed(60).min(2, "Escribe tu apellido materno."),
   licenseNumber: trimmed(40).optional(),
 });
 
@@ -36,16 +40,26 @@ export const updateClinicSchema = z.object({
 
 export const clinicRoleSchema = z.enum(["owner", "vet", "assistant", "reception"]);
 
+/**
+ * Invitación de personal. El nombre ya NO es un campo libre: se compone de
+ * nombres y apellidos separados, con dos apellidos obligatorios.
+ */
 export const inviteMemberSchema = z.object({
   userId: z.string().trim().min(1, "Indica el identificador de la cuenta.").max(200),
   role: clinicRoleSchema,
-  displayName: trimmed(120).min(2, "Escribe el nombre del miembro."),
+  title: trimmed(12).optional(),
+  givenNames: trimmed(120).min(2, "Escribe los nombres del miembro."),
+  paternalSurname: trimmed(60).min(2, "Escribe el apellido paterno."),
+  maternalSurname: trimmed(60).min(2, "Escribe el apellido materno."),
   licenseNumber: trimmed(40).optional(),
 });
 
 export const updateMemberSchema = z.object({
   role: clinicRoleSchema.optional(),
-  displayName: trimmed(120).min(2).optional(),
+  title: trimmed(12).optional(),
+  givenNames: trimmed(120).min(2).optional(),
+  paternalSurname: trimmed(60).min(2).optional(),
+  maternalSurname: trimmed(60).min(2).optional(),
   licenseNumber: trimmed(40).optional(),
   isActive: z.boolean().optional(),
 });

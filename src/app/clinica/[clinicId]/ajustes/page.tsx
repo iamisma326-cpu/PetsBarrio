@@ -33,7 +33,11 @@ export default async function ClinicSettingsPage({ params }: PageProps<"/clinica
             Datos públicos de la clínica, catálogo de servicios y equipo.
           </p>
         </div>
-        <ClinicSettings clinicId={clinicId} canAdminister={canAdministerClinic(access.role)} />
+        <ClinicSettings
+          clinicId={clinicId}
+          canAdminister={canAdministerClinic(access.role)}
+          person={access.person}
+        />
       </section>
     </main>
   );

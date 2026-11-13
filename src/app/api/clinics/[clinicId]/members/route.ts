@@ -5,6 +5,8 @@ import { db } from "@/db/client";
 import { clinicMembers } from "@/db/schema";
 import { auth } from "@/lib/auth/server";
 import { canAdministerClinic, getClinicAccess } from "@/lib/clinic/access";
+import { createPerson } from "@/lib/identity/people";
+import { composeDisplayName, normalizePersonName } from "@/lib/identity/names";
 import { inviteMemberSchema } from "@/lib/validation/clinic";
 
 export const runtime = "nodejs";
@@ -46,13 +48,24 @@ export async function POST(request: Request, { params }: RouteContext<"/api/clin
     return NextResponse.json({ error: "Esa cuenta ya pertenece al equipo." }, { status: 409 });
   }
 
+  // El nombre vive en `people`; `display_name` se rellena derivado para no
+  // romper la restricción NOT NULL mientras termina la migración.
+  const name = normalizePersonName({
+    title: input.data.title,
+    givenNames: input.data.givenNames,
+    paternalSurname: input.data.paternalSurname,
+    maternalSurname: input.data.maternalSurname,
+  });
+  const person = await createPerson(name);
+
   const [member] = await db
     .insert(clinicMembers)
     .values({
       clinicId,
       userId: input.data.userId,
       role: input.data.role,
-      displayName: input.data.displayName,
+      personId: person.id,
+      displayName: composeDisplayName(name),
       licenseNumber: input.data.licenseNumber || null,
     })
     .returning({ id: clinicMembers.id });

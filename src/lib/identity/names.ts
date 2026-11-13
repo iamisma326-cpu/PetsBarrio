@@ -80,11 +80,21 @@ export function normalizePersonName(input: PersonNameInput): {
  *   → "Dra. Camila Rojas Pérez"
  */
 export function composeDisplayName(input: Partial<PersonNameInput>): string {
+  // El marcador de posición NUNCA se muestra: un usuario no debe leer
+  // "Luis Torres NO REGISTRA NO REGISTRA". El aviso de datos incompletos
+  // se comunica por separado (needsReview), no dentro del nombre.
+  const surname = (value: string | null | undefined): string | null => {
+    const trimmed = value?.trim();
+    if (!trimmed) return null;
+    if (trimmed.toUpperCase() === SURNAME_PLACEHOLDER) return null;
+    return trimmed;
+  };
+
   const parts = [
     normalizeTitle(input.title) ?? null,
     input.givenNames?.trim() || null,
-    input.paternalSurname?.trim() || null,
-    input.maternalSurname?.trim() || null,
+    surname(input.paternalSurname),
+    surname(input.maternalSurname),
   ].filter((part): part is string => Boolean(part && part.length > 0));
 
   return parts.join(" ");
@@ -97,7 +107,10 @@ export function composeDisplayName(input: Partial<PersonNameInput>): string {
 export function composeSortedName(input: Partial<PersonNameInput>): string {
   const surnames = [input.paternalSurname, input.maternalSurname]
     .map((value) => value?.trim())
-    .filter((value): value is string => Boolean(value))
+    .filter(
+      (value): value is string =>
+        Boolean(value) && value!.toUpperCase() !== SURNAME_PLACEHOLDER,
+    )
     .join(" ");
 
   const given = input.givenNames?.trim();

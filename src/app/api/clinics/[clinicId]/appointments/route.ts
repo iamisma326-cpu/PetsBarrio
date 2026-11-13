@@ -2,9 +2,10 @@ import { and, eq, gte } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 import { db } from "@/db/client";
-import { appointments, clinicMembers, clinicPatients, pets } from "@/db/schema";
+import { appointments, clinicMembers, clinicPatients, people, pets } from "@/db/schema";
 import { auth } from "@/lib/auth/server";
 import { getClinicAccess } from "@/lib/clinic/access";
+import { composeDisplayName } from "@/lib/identity/names";
 
 export const runtime = "nodejs";
 
@@ -54,12 +55,17 @@ export async function GET(
       assignedMemberId: appointments.assignedMemberId,
       petName: pets.name,
       speciesCode: pets.speciesCode,
-      assignedName: clinicMembers.displayName,
+      assignedTitle: people.title,
+      assignedGivenNames: people.givenNames,
+      assignedPaternalSurname: people.paternalSurname,
+      assignedMaternalSurname: people.maternalSurname,
+      assignedLegacyName: clinicMembers.displayName,
       isPatient: clinicPatients.id,
     })
     .from(appointments)
     .leftJoin(pets, eq(pets.id, appointments.petId))
     .leftJoin(clinicMembers, eq(clinicMembers.id, appointments.assignedMemberId))
+    .leftJoin(people, eq(people.id, clinicMembers.personId))
     .leftJoin(
       clinicPatients,
       and(eq(clinicPatients.clinicId, appointments.clinicId), eq(clinicPatients.petId, appointments.petId)),
@@ -68,5 +74,18 @@ export async function GET(
     .orderBy(appointments.scheduledFor)
     .limit(200);
 
-  return NextResponse.json({ appointments: rows, access });
+  const appointmentsWithNames = rows.map(
+    ({ assignedTitle, assignedGivenNames, assignedPaternalSurname, assignedMaternalSurname, assignedLegacyName, ...row }) => ({
+      ...row,
+      assignedName:
+        composeDisplayName({
+          title: assignedTitle,
+          givenNames: assignedGivenNames ?? "",
+          paternalSurname: assignedPaternalSurname ?? "",
+          maternalSurname: assignedMaternalSurname ?? "",
+        }) || assignedLegacyName,
+    }),
+  );
+
+  return NextResponse.json({ appointments: appointmentsWithNames, access });
 }

@@ -2,9 +2,10 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 import { db } from "@/db/client";
-import { clinicMembers, clinics } from "@/db/schema";
+import { clinicMembers, clinics, people } from "@/db/schema";
 import { auth } from "@/lib/auth/server";
 import { canAdministerClinic, getClinicAccess } from "@/lib/clinic/access";
+import { composeDisplayName } from "@/lib/identity/names";
 import { updateClinicSchema } from "@/lib/validation/clinic";
 
 export const runtime = "nodejs";
@@ -31,15 +32,38 @@ export async function GET(_request: Request, { params }: RouteContext<"/api/clin
       id: clinicMembers.id,
       userId: clinicMembers.userId,
       role: clinicMembers.role,
-      displayName: clinicMembers.displayName,
       licenseNumber: clinicMembers.licenseNumber,
       isActive: clinicMembers.isActive,
+      personTitle: people.title,
+      personGivenNames: people.givenNames,
+      personPaternalSurname: people.paternalSurname,
+      personMaternalSurname: people.maternalSurname,
+      legacyDisplayName: clinicMembers.displayName,
     })
     .from(clinicMembers)
+    .leftJoin(people, eq(people.id, clinicMembers.personId))
     .where(and(eq(clinicMembers.clinicId, clinicId), eq(clinicMembers.isActive, true)))
-    .orderBy(clinicMembers.displayName);
+    .orderBy(
+      people.paternalSurname,
+      people.maternalSurname,
+      people.givenNames,
+      clinicMembers.displayName,
+    );
 
-  return NextResponse.json({ clinic, access, members });
+  // El nombre se compone en la aplicación; `people` es la fuente de verdad y
+  // `display_name` queda como respaldo para filas previas a la migración.
+  const membersWithNames = members.map(({ legacyDisplayName, personTitle, personGivenNames, personPaternalSurname, personMaternalSurname, ...member }) => ({
+    ...member,
+    displayName:
+      composeDisplayName({
+        title: personTitle,
+        givenNames: personGivenNames ?? "",
+        paternalSurname: personPaternalSurname ?? "",
+        maternalSurname: personMaternalSurname ?? "",
+      }) || legacyDisplayName,
+  }));
+
+  return NextResponse.json({ clinic, access, members: membersWithNames });
 }
 
 export async function PATCH(request: Request, { params }: RouteContext<"/api/clinics/[clinicId]">) {

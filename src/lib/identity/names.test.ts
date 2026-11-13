@@ -169,3 +169,35 @@ describe("isValidCarnetExtranjeria", () => {
     expect(isValidCarnetExtranjeria("1234567890123")).toBe(false);
   });
 });
+
+describe("composeDisplayName con marcador de posición", () => {
+  it("nunca muestra NO REGISTRA al usuario", () => {
+    const display = composeDisplayName({
+      givenNames: "Luis Torres",
+      paternalSurname: "NO REGISTRA",
+      maternalSurname: "NO REGISTRA",
+    });
+    expect(display).toBe("Luis Torres");
+    expect(display).not.toContain("NO REGISTRA");
+  });
+
+  it("oculta solo el apellido faltante y conserva el real", () => {
+    expect(
+      composeDisplayName({
+        givenNames: "aribel",
+        paternalSurname: "castrio",
+        maternalSurname: "NO REGISTRA",
+      }),
+    ).toBe("aribel castrio");
+  });
+
+  it("también limpia el marcador en el formato de listado", () => {
+    expect(
+      composeSortedName({
+        givenNames: "Luis Torres",
+        paternalSurname: "NO REGISTRA",
+        maternalSurname: "NO REGISTRA",
+      }),
+    ).toBe("Luis Torres");
+  });
+});

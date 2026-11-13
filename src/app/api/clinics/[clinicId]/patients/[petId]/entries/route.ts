@@ -2,9 +2,10 @@ import { and, desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 import { db } from "@/db/client";
-import { clinicalEntries, clinicMembers } from "@/db/schema";
+import { clinicalEntries, clinicMembers, people } from "@/db/schema";
 import { auth } from "@/lib/auth/server";
 import { canWriteClinicalRecords, getClinicAccess, getClinicPatientPet } from "@/lib/clinic/access";
+import { composeDisplayName } from "@/lib/identity/names";
 import { createClinicalEntrySchema } from "@/lib/validation/clinic";
 
 export const runtime = "nodejs";
@@ -42,15 +43,33 @@ export async function GET(
       treatment: clinicalEntries.treatment,
       followUpOn: clinicalEntries.followUpOn,
       createdAt: clinicalEntries.createdAt,
-      authorName: clinicMembers.displayName,
+      authorTitle: people.title,
+      authorGivenNames: people.givenNames,
+      authorPaternalSurname: people.paternalSurname,
+      authorMaternalSurname: people.maternalSurname,
+      authorLegacyName: clinicMembers.displayName,
     })
     .from(clinicalEntries)
     .innerJoin(clinicMembers, eq(clinicMembers.id, clinicalEntries.authorMemberId))
+    .leftJoin(people, eq(people.id, clinicMembers.personId))
     .where(and(eq(clinicalEntries.clinicId, clinicId), eq(clinicalEntries.petId, petId)))
     .orderBy(desc(clinicalEntries.createdAt))
     .limit(200);
 
-  return NextResponse.json({ pet, entries });
+  const entriesWithAuthors = entries.map(
+    ({ authorTitle, authorGivenNames, authorPaternalSurname, authorMaternalSurname, authorLegacyName, ...entry }) => ({
+      ...entry,
+      authorName:
+        composeDisplayName({
+          title: authorTitle,
+          givenNames: authorGivenNames ?? "",
+          paternalSurname: authorPaternalSurname ?? "",
+          maternalSurname: authorMaternalSurname ?? "",
+        }) || authorLegacyName,
+    }),
+  );
+
+  return NextResponse.json({ pet, entries: entriesWithAuthors });
 }
 
 export async function POST(
