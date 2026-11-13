@@ -669,6 +669,72 @@ export const clinicServices = pgTable(
   ],
 );
 
+export const clinicProducts = pgTable(
+  "clinic_products",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    sku: varchar("sku", { length: 40 }),
+    name: varchar("name", { length: 160 }).notNull(),
+    category: varchar("category", { length: 20 }).notNull().default("medicamento"),
+    unit: varchar("unit", { length: 20 }).notNull().default("unidad"),
+    priceCents: integer("price_cents").notNull().default(0),
+    costCents: integer("cost_cents").notNull().default(0),
+    // Caché derivada de stock_movements; la mantiene un trigger en la base.
+    stockCurrent: integer("stock_current").notNull().default(0),
+    stockMin: integer("stock_min").notNull().default(0),
+    expiresOn: date("expires_on"),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("clinic_products_name_not_blank", sql`char_length(btrim(${table.name})) > 0`),
+    check(
+      "clinic_products_category_valid",
+      sql`${table.category} IN ('vacuna', 'medicamento', 'alimento', 'insumo')`,
+    ),
+    index("clinic_products_clinic_idx").on(table.clinicId, table.isActive),
+  ],
+);
+
+export const stockMovements = pgTable(
+  "stock_movements",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => clinicProducts.id, { onDelete: "cascade" }),
+    // Positivo suma, negativo resta.
+    delta: integer("delta").notNull(),
+    reason: varchar("reason", { length: 20 }).notNull(),
+    invoiceLineId: uuid("invoice_line_id"),
+    note: varchar("note", { length: 400 }),
+    createdByMemberId: uuid("created_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("stock_movements_delta_not_zero", sql`${table.delta} <> 0`),
+    check(
+      "stock_movements_reason_valid",
+      sql`${table.reason} IN ('venta', 'compra', 'ajuste', 'vencimiento', 'devolucion')`,
+    ),
+    check("stock_movements_sale_negative", sql`${table.reason} <> 'venta' OR ${table.delta} < 0`),
+    check(
+      "stock_movements_purchase_positive",
+      sql`${table.reason} <> 'compra' OR ${table.delta} > 0`,
+    ),
+    index("stock_movements_product_idx").on(table.productId, table.createdAt),
+  ],
+);
+
 export const cashSessions = pgTable(
   "cash_sessions",
   {
@@ -768,6 +834,8 @@ export const invoiceLines = pgTable(
     petId: uuid("pet_id").references(() => pets.id, { onDelete: "set null" }),
     clientUserId: text("client_user_id"),
     serviceId: uuid("service_id").references(() => clinicServices.id, { onDelete: "set null" }),
+    // Un producto del inventario o un servicio, nunca ambos.
+    productId: uuid("product_id").references(() => clinicProducts.id, { onDelete: "set null" }),
     invoiceId: uuid("invoice_id").references(() => invoices.id, { onDelete: "cascade" }),
     description: varchar("description", { length: 200 }).notNull(),
     quantity: integer("quantity").notNull().default(1),

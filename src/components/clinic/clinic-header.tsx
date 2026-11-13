@@ -12,6 +12,7 @@ const TABS = [
   { segment: "", label: "Resumen" },
   { segment: "/citas", label: "Citas" },
   { segment: "/pacientes", label: "Pacientes" },
+  { segment: "/inventario", label: "Inventario" },
   { segment: "/caja", label: "Caja" },
   { segment: "/ajustes", label: "Ajustes" },
 ];

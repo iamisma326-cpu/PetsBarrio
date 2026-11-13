@@ -120,6 +120,13 @@
       "when": 1794600500000,
       "tag": "0016_clinical_attachments",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1794600600000,
+      "tag": "0017_inventory",
+      "breakpoints": true
     }
   ]
 }

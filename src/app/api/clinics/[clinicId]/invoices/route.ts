@@ -5,9 +5,23 @@ import { invoiceLines, invoices } from "@/db/schema";
 import { auth } from "@/lib/auth/server";
 import { canManageCash, getClinicAccess } from "@/lib/clinic/access";
 import { getOpenSession, listInvoices, nextInvoiceNumber } from "@/lib/clinic/cash";
+import { discountStockForInvoice, findProductForClinic } from "@/lib/clinic/inventory";
 import { createInvoiceSchema } from "@/lib/validation/clinic";
 
 export const runtime = "nodejs";
+
+/** Busca el nombre de una restricción en un error y en sus causas anidadas. */
+function mentionsConstraint(error: unknown, name: string, depth = 0): boolean {
+  if (!error || depth > 5) return false;
+  if (typeof error === "object") {
+    const candidate = error as { message?: unknown; constraint?: unknown; cause?: unknown };
+    if (String(candidate.constraint ?? "").includes(name)) return true;
+    if (String(candidate.message ?? "").includes(name)) return true;
+    return mentionsConstraint(candidate.cause, name, depth + 1);
+  }
+  return false;
+}
+
 
 function resolveRange(url: URL) {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(new Date());
@@ -90,6 +104,32 @@ export async function POST(
     );
   }
 
+  // Los productos cobrados deben existir en esta clínica y tener stock.
+  // Se valida antes de abrir la transacción para no dejar una factura emitida
+  // sin inventario que la respalde.
+  const productLines: { productId: string; quantity: number }[] = [];
+  for (const line of input.data.lines) {
+    if (!line.productId) continue;
+
+    const product = await findProductForClinic(clinicId, line.productId);
+    if (!product) {
+      return NextResponse.json(
+        { error: `El producto "${line.description}" no está en el inventario de la clínica.` },
+        { status: 400 },
+      );
+    }
+    if (product.stockCurrent < line.quantity) {
+      return NextResponse.json(
+        {
+          error: `No hay stock suficiente de "${product.name}": quedan ${product.stockCurrent} y se intentan cobrar ${line.quantity}.`,
+        },
+        { status: 409 },
+      );
+    }
+
+    productLines.push({ productId: line.productId, quantity: line.quantity });
+  }
+
   const openSession = await getOpenSession(clinicId);
   if (!openSession) {
     return NextResponse.json(
@@ -123,21 +163,38 @@ export async function POST(
         })
         .returning({ id: invoices.id, number: invoices.number, series: invoices.series });
 
-      await tx.insert(invoiceLines).values(
-        input.data.lines.map((line) => ({
-          clinicId,
-          invoiceId: invoice.id,
-          description: line.description,
-          quantity: line.quantity,
-          unitPriceCents: line.unitPriceCents,
-          status: "paid" as const,
-          issuedOn: new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(
-            new Date(),
-          ),
-          paidAt: new Date(),
-          createdByMemberId: access.memberId,
+      const insertedLines = await tx
+        .insert(invoiceLines)
+        .values(
+          input.data.lines.map((line) => ({
+            clinicId,
+            invoiceId: invoice.id,
+            description: line.description,
+            quantity: line.quantity,
+            unitPriceCents: line.unitPriceCents,
+            productId: line.productId ?? null,
+            status: "paid" as const,
+            issuedOn: new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(
+              new Date(),
+            ),
+            paidAt: new Date(),
+            createdByMemberId: access.memberId,
+          })),
+        )
+        .returning({ id: invoiceLines.id, productId: invoiceLines.productId });
+
+      // Descontar stock en la misma transacción: si el cobro falla no se
+      // descuenta nada, y si el descuento falla el cobro no se guarda.
+      await discountStockForInvoice(tx, {
+        clinicId,
+        memberId: access.memberId,
+        lines: insertedLines.map((line) => ({
+          lineId: line.id,
+          productId: line.productId,
+          quantity:
+            input.data.lines.find((l) => l.productId === line.productId)?.quantity ?? 1,
         })),
-      );
+      });
 
       return { id: invoice.id, number: invoice.number, series: invoice.series, totalCents };
     });
@@ -145,8 +202,7 @@ export async function POST(
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
     // Violación del índice único: dos cajas pidieron el mismo correlativo.
-    const message = error instanceof Error ? error.message : "";
-    if (message.includes("invoices_clinic_series_number_unique")) {
+    if (mentionsConstraint(error, "invoices_clinic_series_number_unique")) {
       return NextResponse.json(
         { error: "Otro cobro tomó ese número. Vuelve a intentar." },
         { status: 409 },

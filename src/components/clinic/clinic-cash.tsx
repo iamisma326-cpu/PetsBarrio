@@ -103,18 +103,28 @@ export function ClinicCash({ clinicId, canManage }: { clinicId: string; canManag
   const [voiding, setVoiding] = useState<string | null>(null);
   // Un comprobante puede tener varias líneas: consulta + vacuna + antipulgas
   // en una sola boleta, como en el mostrador real.
-  const [lines, setLines] = useState<{ key: string; description: string; quantity: string; price: string }[]>([
-    { key: "l1", description: "", quantity: "1", price: "" },
-  ]);
+  const [lines, setLines] = useState<
+    { key: string; description: string; quantity: string; price: string; productId?: string }[]
+  >([{ key: "l1", description: "", quantity: "1", price: "" }]);
+  // Productos del inventario para cobrarlos con descuento de stock.
+  const [products, setProducts] = useState<
+    { id: string; name: string; priceCents: number; stockCurrent: number; unit: string }[]
+  >([]);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const [invoiceRes, sessionRes] = await Promise.all([
+      const [invoiceRes, sessionRes, productRes] = await Promise.all([
         fetch(`/api/clinics/${clinicId}/invoices?from=${day}&to=${day}`, { cache: "no-store" }),
         fetch(`/api/clinics/${clinicId}/cash-sessions?from=${day}&to=${day}`, { cache: "no-store" }),
+        fetch(`/api/clinics/${clinicId}/products`, { cache: "no-store" }),
       ]);
+
+      if (productRes.ok) {
+        const productData = await productRes.json();
+        setProducts((productData.products ?? []).filter((p: { stockCurrent: number }) => p.stockCurrent > 0));
+      }
 
       const invoiceData = await invoiceRes.json();
       if (!invoiceRes.ok) {
@@ -228,6 +238,7 @@ export function ClinicCash({ clinicId, canManage }: { clinicId: string; canManag
         description: line.description.trim(),
         quantity: Math.max(1, Number(line.quantity) || 1),
         unitPriceCents: solesToCents(line.price),
+        ...(line.productId ? { productId: line.productId } : {}),
       }));
 
     if (cleanLines.length === 0) {
@@ -448,24 +459,60 @@ export function ClinicCash({ clinicId, canManage }: { clinicId: string; canManag
 
               {lines.map((line, index) => (
                 <div key={line.key} className="grid gap-2 sm:grid-cols-[2fr_1fr_1fr_auto]">
-                  <input
-                    aria-label={`Servicio ${index + 1}`}
-                    maxLength={200}
-                    className="field-control"
-                    placeholder={index === 0 ? "Consulta general" : "Vacuna antirrábica"}
+                  <div>
+                    <input
+                      aria-label={`Servicio ${index + 1}`}
+                      maxLength={200}
+                      className="field-control"
+                      placeholder={index === 0 ? "Consulta general" : "Vacuna antirrábica"}
                     value={line.description}
                     onChange={(event) => {
                       // El valor se lee aqui y no dentro del updater: cuando
                       // React ejecuta el updater, el evento ya se reciclo y
                       // currentTarget vale null.
                       const value = event.currentTarget.value;
-                      setLines((current) =>
-                        current.map((item) =>
-                          item.key === line.key ? { ...item, description: value } : item,
-                        ),
-                      );
-                    }}
-                  />
+                        setLines((current) =>
+                          current.map((item) =>
+                            item.key === line.key ? { ...item, description: value } : item,
+                          ),
+                        );
+                      }}
+                    />
+                    {/* Elegir un producto del inventario descuenta stock al cobrar. */}
+                    {products.length > 0 ? (
+                      <select
+                        aria-label={`Producto del inventario ${index + 1}`}
+                        className="field-control mt-1 text-xs"
+                        value={line.productId ?? ""}
+                        onChange={(event) => {
+                          const productId = event.currentTarget.value;
+                          const product = products.find((item) => item.id === productId);
+                          setLines((current) =>
+                            current.map((item) =>
+                              item.key === line.key
+                                ? {
+                                    ...item,
+                                    productId: productId || undefined,
+                                    description: product ? product.name : item.description,
+                                    price: product
+                                      ? (product.priceCents / 100).toFixed(2)
+                                      : item.price,
+                                  }
+                                : item,
+                            ),
+                          );
+                        }}
+                      >
+                        <option value="">— Sin descuento de stock —</option>
+                        {products.map((product) => (
+                          <option key={product.id} value={product.id}>
+                            {product.name} · S/ {(product.priceCents / 100).toFixed(2)} ·{" "}
+                            {product.stockCurrent} {product.unit}
+                          </option>
+                        ))}
+                      </select>
+                    ) : null}
+                  </div>
                   <input
                     aria-label={`Cantidad ${index + 1}`}
                     type="number"

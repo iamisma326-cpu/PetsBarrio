@@ -348,11 +348,13 @@ export const PAYMENT_METHOD_VALUES = [
   "transferencia",
 ] as const;
 
-/** Una línea del comprobante: servicio cobrado. */
+/** Una línea del comprobante: servicio cobrado o producto del inventario. */
 export const invoiceLineInputSchema = z.object({
   description: personNameField(200, "Describe qué se está cobrando."),
   quantity: z.number().int().min(1, "La cantidad mínima es 1.").max(999),
   unitPriceCents: z.number().int().min(0, "El precio no puede ser negativo.").max(100_000_00),
+  // Si la línea es un producto del inventario, se descuenta stock al cobrar.
+  productId: z.string().uuid().optional(),
 });
 
 /**
@@ -394,3 +396,44 @@ export const closeCashSessionSchema = z.object({
 
 export type CreateInvoiceInput = z.infer<typeof createInvoiceSchema>;
 export type InvoiceLineInput = z.infer<typeof invoiceLineInputSchema>;
+
+// --- Inventario -------------------------------------------------------------
+
+const PRODUCT_CATEGORIES = ["vacuna", "medicamento", "alimento", "insumo"] as const;
+
+export const createProductSchema = z.object({
+  name: personNameField(160, "Escribe el nombre del producto."),
+  sku: z.string().trim().max(40).optional(),
+  category: z.enum(PRODUCT_CATEGORIES, {
+    message: "Elige una categoría válida.",
+  }),
+  unit: z.string().trim().min(1).max(20).default("unidad"),
+  priceCents: z.number().int().min(0, "El precio no puede ser negativo.").default(0),
+  costCents: z.number().int().min(0, "El costo no puede ser negativo.").default(0),
+  stockMin: z.number().int().min(0, "El mínimo no puede ser negativo.").default(0),
+  expiresOn: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Usa el formato AAAA-MM-DD.")
+    .optional()
+    .or(z.literal("")),
+  // Stock inicial: entra como movimiento de compra, no como número suelto.
+  initialStock: z.number().int().min(0, "El stock inicial no puede ser negativo.").default(0),
+});
+
+export const updateProductSchema = createProductSchema.partial().extend({
+  isActive: z.boolean().optional(),
+});
+
+export const adjustStockSchema = z.object({
+  productId: z.string().uuid("Elige un producto."),
+  reason: z.enum(["compra", "ajuste", "vencimiento", "devolucion"], {
+    message: "Elige un motivo válido.",
+  }),
+  // Se acepta positivo o negativo; la firma se valida según el motivo.
+  delta: z
+    .number()
+    .int("La cantidad debe ser un número entero.")
+    .refine((value) => value !== 0, "La cantidad no puede ser cero."),
+  note: z.string().trim().max(400).optional(),
+});

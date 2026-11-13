@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  adjustStockSchema,
   createClinicSchema,
+  createProductSchema,
   createClinicalEntrySchema,
   createServiceSchema,
   requestAppointmentSchema,
@@ -131,5 +133,76 @@ describe("createServiceSchema", () => {
   it("rechaza duraciones fuera del rango de agenda", () => {
     expect(createServiceSchema.safeParse({ ...base, durationMinutes: 5 }).success).toBe(false);
     expect(createServiceSchema.safeParse({ ...base, durationMinutes: 300 }).success).toBe(false);
+  });
+});
+
+describe("createProductSchema", () => {
+  const valid = {
+    name: "Vacuna antirrábica",
+    category: "vacuna" as const,
+    unit: "dosis",
+    priceCents: 3500,
+    costCents: 1800,
+    stockMin: 5,
+    initialStock: 10,
+  };
+
+  it("acepta un producto correcto", () => {
+    expect(createProductSchema.safeParse(valid).success).toBe(true);
+  });
+
+  it("exige un nombre con letras", () => {
+    expect(createProductSchema.safeParse({ ...valid, name: "12" }).success).toBe(false);
+    expect(createProductSchema.safeParse({ ...valid, name: "" }).success).toBe(false);
+  });
+
+  it("rechaza categorías fuera del catálogo", () => {
+    expect(createProductSchema.safeParse({ ...valid, category: "droga" }).success).toBe(false);
+  });
+
+  it("no admite precios ni costos negativos", () => {
+    expect(createProductSchema.safeParse({ ...valid, priceCents: -100 }).success).toBe(false);
+    expect(createProductSchema.safeParse({ ...valid, costCents: -100 }).success).toBe(false);
+  });
+
+  it("no admite stock negativo", () => {
+    expect(createProductSchema.safeParse({ ...valid, stockMin: -1 }).success).toBe(false);
+    expect(createProductSchema.safeParse({ ...valid, initialStock: -1 }).success).toBe(false);
+  });
+
+  it("valida el formato de la fecha de vencimiento", () => {
+    expect(createProductSchema.safeParse({ ...valid, expiresOn: "2027-01-31" }).success).toBe(true);
+    expect(createProductSchema.safeParse({ ...valid, expiresOn: "31/01/2027" }).success).toBe(false);
+  });
+});
+
+describe("adjustStockSchema", () => {
+  const valid = {
+    productId: "11111111-1111-4111-8111-111111111111",
+    reason: "compra" as const,
+    delta: 10,
+  };
+
+  it("acepta un ajuste correcto", () => {
+    expect(adjustStockSchema.safeParse(valid).success).toBe(true);
+  });
+
+  it("rechaza cantidad cero", () => {
+    const result = adjustStockSchema.safeParse({ ...valid, delta: 0 });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toContain("cero");
+  });
+
+  it("rechaza cantidades decimales", () => {
+    expect(adjustStockSchema.safeParse({ ...valid, delta: 1.5 }).success).toBe(false);
+  });
+
+  it("no permite usar 'venta' como motivo de ajuste manual", () => {
+    // La venta solo la genera el cobro, nunca un ajuste a mano.
+    expect(adjustStockSchema.safeParse({ ...valid, reason: "venta" }).success).toBe(false);
+  });
+
+  it("exige un producto válido", () => {
+    expect(adjustStockSchema.safeParse({ ...valid, productId: "no-uuid" }).success).toBe(false);
   });
 });

@@ -9,6 +9,19 @@ import { createAttachmentSchema } from "@/lib/validation/attachments";
 
 export const runtime = "nodejs";
 
+/** Busca el nombre de una restricción en un error y en sus causas anidadas. */
+function mentionsConstraint(error: unknown, name: string, depth = 0): boolean {
+  if (!error || depth > 5) return false;
+  if (typeof error === "object") {
+    const candidate = error as { message?: unknown; constraint?: unknown; cause?: unknown };
+    if (String(candidate.constraint ?? "").includes(name)) return true;
+    if (String(candidate.message ?? "").includes(name)) return true;
+    return mentionsConstraint(candidate.cause, name, depth + 1);
+  }
+  return false;
+}
+
+
 /** Adjuntos de la historia clínica de una mascota. */
 export async function GET(
   _request: Request,
@@ -98,8 +111,7 @@ export async function POST(
 
     return NextResponse.json({ id: attachment.id }, { status: 201 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-    if (message.includes("clinical_attachments_object_key_unique")) {
+    if (mentionsConstraint(error, "clinical_attachments_object_key_unique")) {
       return NextResponse.json({ error: "Ese archivo ya está registrado." }, { status: 409 });
     }
     console.error("[attachments] fallo al registrar:", error);

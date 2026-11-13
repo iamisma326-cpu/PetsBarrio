@@ -5689,3 +5689,30 @@ select {
     print-color-adjust: exact;
   }
 }
+
+/* Insignias de estado del inventario. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 999px;
+  padding: 0.25rem 0.55rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.badge-ok {
+  background: #e3f0e8;
+  color: #2e9e5d;
+}
+
+.badge-warn {
+  background: #fff4d6;
+  color: #8a5a00;
+}
+
+.badge-danger {
+  background: #fdeaea;
+  color: #b3261e;
+}
