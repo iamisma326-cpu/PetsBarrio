@@ -294,6 +294,22 @@ export const recordExpenseSchema = z.object({
   notes: trimmed(600).optional(),
 });
 
+/**
+ * Un lote de producto.
+ *
+ * El código es obligatorio porque es lo que permite rastrear una vacuna hasta
+ * el fabricante si aparece un problema. La fecha puede faltar (algunos
+ * insumos no vencen), pero si viene debe ser una fecha real.
+ */
+export const createBatchSchema = z.object({
+  lotCode: trimmed(60).min(1, "Escribe el código del lote."),
+  expiresOn: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Usa una fecha válida.")
+    .nullish(),
+  notes: trimmed(240).optional(),
+});
+
 export type CreateClinicInput = z.infer<typeof createClinicSchema>;
 export type RequestAppointmentInput = z.infer<typeof requestAppointmentSchema>;
 export type CreateClinicalEntryInput = z.infer<typeof createClinicalEntrySchema>;
@@ -455,4 +471,13 @@ export const adjustStockSchema = z.object({
     .int("La cantidad debe ser un número entero.")
     .refine((value) => value !== 0, "La cantidad no puede ser cero."),
   note: z.string().trim().max(400).optional(),
+  // Lote del que entra o sale la mercadería. Opcional: un ajuste de
+  // corrección puede no corresponder a ningún lote concreto.
+  batchId: z.string().uuid().optional(),
+  // Datos del lote cuando la compra trae uno nuevo.
+  lotCode: z.string().trim().min(1).max(60).optional(),
+  expiresOn: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Usa una fecha válida.")
+    .nullish(),
 });

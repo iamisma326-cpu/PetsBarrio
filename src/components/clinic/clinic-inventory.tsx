@@ -1,8 +1,9 @@
 "use client";
 
-import { AlertTriangle, CalendarX, Loader2, Package, Plus, Search, X } from "lucide-react";
+import { AlertTriangle, CalendarX, Clock, Loader2, Package, Plus, Search, X } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
+import { describeExpiry } from "@/lib/clinic/batch-format";
 import {
   expiryStatus,
   formatStock,
@@ -13,6 +14,17 @@ import {
   stockLevelLabel,
   type ProductCategory,
 } from "@/lib/clinic/inventory-format";
+
+type ExpiryAlert = {
+  batchId: string;
+  productId: string;
+  productName: string;
+  sku: string | null;
+  unit: string;
+  lotCode: string;
+  expiresOn: string | null;
+  quantity: number;
+};
 
 type Product = {
   id: string;
@@ -69,6 +81,12 @@ export function ClinicInventory({
 }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  // Alertas de vencimiento por lote: lo que hay que retirar ya, y lo que
+  // vence pronto.
+  const [alerts, setAlerts] = useState<{
+    expired: ExpiryAlert[];
+    expiringSoon: ExpiryAlert[];
+  }>({ expired: [], expiringSoon: [] });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -78,6 +96,12 @@ export function ClinicInventory({
   const [adjusting, setAdjusting] = useState<Product | null>(null);
   const [history, setHistory] = useState<{ product: Product; rows: Movement[] } | null>(null);
   const [today] = useState(() => new Date());
+  // Fecha de Lima en formato YYYY-MM-DD para comparar vencimientos sin
+  // que el desfase horario marque vencido lo que vence hoy.
+  const todayIso = useMemo(
+    () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(new Date()),
+    [],
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -102,10 +126,37 @@ export function ClinicInventory({
     }
   }, [clinicId, search, lowOnly]);
 
+  /**
+   * Alertas de vencimiento.
+   *
+   * Se cargan aparte del listado porque no dependen del filtro de búsqueda:
+   * un lote vencido importa aunque el usuario esté mirando otra cosa.
+   */
+  const loadAlerts = useCallback(async () => {
+    try {
+      const response = await fetch(`/api/clinics/${clinicId}/inventory-alerts`, {
+        cache: "no-store",
+      });
+      if (!response.ok) return;
+      const data = await response.json();
+      setAlerts({
+        expired: data.expired ?? [],
+        expiringSoon: data.expiringSoon ?? [],
+      });
+    } catch {
+      // Una alerta que falla no debe romper el inventario.
+    }
+  }, [clinicId]);
+
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 250);
     return () => window.clearTimeout(timer);
   }, [load]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => void loadAlerts(), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadAlerts]);
 
   const stats = useMemo(() => {
     const low = products.filter((p) => p.level === "bajo").length;
@@ -295,6 +346,58 @@ export function ClinicInventory({
               El stock inicial entra como compra, para que el historial explique de dónde salió.
             </p>
           </form>
+        ) : null}
+
+        {/* --- Vencimientos ---
+            Dos bloques separados a propósito: lo vencido es mercadería que ya
+            no se puede usar, y lo que vence pronto es una advertencia. */}
+        {alerts.expired.length > 0 ? (
+          <div className="mt-4 rounded-xl border border-[#fbd5d5] bg-[#fef4f4] px-4 py-3">
+            <p className="flex items-center gap-2 text-sm font-semibold text-[#b91c1c]">
+              <AlertTriangle size={15} aria-hidden="true" />
+              {alerts.expired.length === 1
+                ? "1 lote vencido con existencias"
+                : `${alerts.expired.length} lotes vencidos con existencias`}
+            </p>
+            <p className="mt-1 text-xs text-[#7f1d1d]">
+              No se pueden vender ni aplicar. Regístralos como vencimiento para retirarlos del
+              stock.
+            </p>
+            <ul className="mt-2 space-y-1">
+              {alerts.expired.slice(0, 5).map((alert) => (
+                <li key={alert.batchId} className="text-sm text-[#7f1d1d]">
+                  <span className="font-medium">{alert.productName}</span> · lote{" "}
+                  {alert.lotCode} · {alert.quantity} {alert.unit} ·{" "}
+                  {describeExpiry(alert.expiresOn, todayIso)}
+                </li>
+              ))}
+              {alerts.expired.length > 5 ? (
+                <li className="text-xs text-[#7f1d1d]">
+                  y {alerts.expired.length - 5} más…
+                </li>
+              ) : null}
+            </ul>
+          </div>
+        ) : null}
+
+        {alerts.expiringSoon.length > 0 ? (
+          <div className="mt-3 rounded-xl border border-[#fde8c8] bg-[#fffaf0] px-4 py-3">
+            <p className="flex items-center gap-2 text-sm font-semibold text-[#b45309]">
+              <Clock size={15} aria-hidden="true" />
+              {alerts.expiringSoon.length === 1
+                ? "1 lote vence en los próximos 30 días"
+                : `${alerts.expiringSoon.length} lotes vencen en los próximos 30 días`}
+            </p>
+            <ul className="mt-2 space-y-1">
+              {alerts.expiringSoon.slice(0, 5).map((alert) => (
+                <li key={alert.batchId} className="text-sm text-[#92400e]">
+                  <span className="font-medium">{alert.productName}</span> · lote{" "}
+                  {alert.lotCode} · {alert.quantity} {alert.unit} ·{" "}
+                  {describeExpiry(alert.expiresOn, todayIso)}
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : null}
 
         <div className="mt-4 flex flex-wrap items-center gap-3">

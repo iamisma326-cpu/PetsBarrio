@@ -700,6 +700,30 @@ export const clinicProducts = pgTable(
   ],
 );
 
+export const productBatches = pgTable(
+  "product_batches",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => clinicProducts.id, { onDelete: "cascade" }),
+    // Código del fabricante. Único dentro del producto: dos lotes distintos
+    // con el mismo nombre harían ambiguo el reporte de trazabilidad.
+    lotCode: varchar("lot_code", { length: 60 }).notNull(),
+    expiresOn: date("expires_on"),
+    notes: varchar("notes", { length: 240 }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("product_batches_lot_code_not_blank", sql`char_length(btrim(${table.lotCode})) > 0`),
+    unique("product_batches_product_lot_unique").on(table.productId, table.lotCode),
+    index("product_batches_expires_idx").on(table.clinicId, table.expiresOn),
+  ],
+);
+
 export const stockMovements = pgTable(
   "stock_movements",
   {
@@ -713,6 +737,9 @@ export const stockMovements = pgTable(
     // Positivo suma, negativo resta.
     delta: integer("delta").notNull(),
     reason: varchar("reason", { length: 20 }).notNull(),
+    // Lote del que salió o al que entró. No es otra fuente de stock: es una
+    // etiqueta del movimiento, para poder rastrear vencimientos.
+    batchId: uuid("batch_id").references(() => productBatches.id, { onDelete: "set null" }),
     invoiceLineId: uuid("invoice_line_id"),
     note: varchar("note", { length: 400 }),
     createdByMemberId: uuid("created_by_member_id").references(() => clinicMembers.id, {
@@ -732,6 +759,7 @@ export const stockMovements = pgTable(
       sql`${table.reason} <> 'compra' OR ${table.delta} > 0`,
     ),
     index("stock_movements_product_idx").on(table.productId, table.createdAt),
+    index("stock_movements_batch_idx").on(table.batchId),
   ],
 );
 

@@ -3,8 +3,14 @@ import "server-only";
 import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
 
 import { db } from "@/db/client";
-import { clinicProducts, invoiceLines, stockMovements } from "@/db/schema";
+import { clinicProducts, invoiceLines, productBatches, stockMovements } from "@/db/schema";
 
+import {
+  daysBetween,
+  EXPIRY_WARNING_DAYS,
+  pickBatchesFefo,
+  todayInLima,
+} from "./batch-format";
 import { isValidMovementSign, stockLevel, type StockLevel } from "./inventory-format";
 
 export type ProductRow = {
@@ -124,6 +130,7 @@ export async function recordStockMovement(input: {
   note?: string;
   memberId?: string;
   invoiceLineId?: string;
+  batchId?: string | null;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!isValidMovementSign(input.reason, input.delta)) {
     const expected =
@@ -151,6 +158,7 @@ export async function recordStockMovement(input: {
     delta: input.delta,
     reason: input.reason,
     note: input.note ?? null,
+    batchId: input.batchId ?? null,
     createdByMemberId: input.memberId ?? null,
     invoiceLineId: input.invoiceLineId ?? null,
   });
@@ -179,17 +187,76 @@ export async function discountStockForInvoice(
   );
   if (productLines.length === 0) return;
 
-  await tx.insert(stockMovements).values(
-    productLines.map((line) => ({
-      clinicId: input.clinicId,
-      productId: line.productId,
-      // Vender resta siempre.
-      delta: -Math.abs(line.quantity),
-      reason: "venta",
-      invoiceLineId: line.lineId,
-      createdByMemberId: input.memberId,
-    })),
-  );
+  // De qué lote sale cada unidad.
+  //
+  // La venta descuenta por FEFO (primero lo que antes vence), no por orden de
+  // llegada: en una veterinaria importa despachar la vacuna que vence en
+  // marzo antes que la de agosto. Si un producto no tiene lotes, el
+  // movimiento va sin lote y el stock igual baja.
+  const movements: {
+    clinicId: string;
+    productId: string;
+    delta: number;
+    reason: string;
+    batchId: string | null;
+    invoiceLineId: string;
+    createdByMemberId: string;
+  }[] = [];
+
+  for (const line of productLines) {
+    const batches = await tx
+      .select({
+        batchId: productBatches.id,
+        expiresOn: productBatches.expiresOn,
+        quantity: sql<number>`coalesce(sum(${stockMovements.delta}), 0)::int`,
+      })
+      .from(productBatches)
+      .leftJoin(stockMovements, eq(stockMovements.batchId, productBatches.id))
+      .where(eq(productBatches.productId, line.productId))
+      .groupBy(productBatches.id, productBatches.expiresOn);
+
+    const picked = pickBatchesFefo(
+      batches.map((batch) => ({
+        batchId: batch.batchId,
+        productId: line.productId,
+        lotCode: "",
+        expiresOn: batch.expiresOn,
+        quantity: batch.quantity,
+      })),
+      line.quantity,
+      todayInLima(),
+    );
+
+    if (picked.length === 0) {
+      // Sin lotes registrados: se descuenta igual, sin lote asociado.
+      movements.push({
+        clinicId: input.clinicId,
+        productId: line.productId,
+        delta: -Math.abs(line.quantity),
+        reason: "venta",
+        batchId: null,
+        invoiceLineId: line.lineId,
+        createdByMemberId: input.memberId,
+      });
+      continue;
+    }
+
+    for (const pick of picked) {
+      movements.push({
+        clinicId: input.clinicId,
+        productId: line.productId,
+        delta: -pick.take,
+        reason: "venta",
+        batchId: pick.batchId,
+        invoiceLineId: line.lineId,
+        createdByMemberId: input.memberId,
+      });
+    }
+  }
+
+  if (movements.length > 0) {
+    await tx.insert(stockMovements).values(movements);
+  }
 }
 
 /**
@@ -231,3 +298,132 @@ export async function soldQuantity(clinicId: string, productId: string, days = 3
 }
 
 export { invoiceLines };
+
+// ---------------------------------------------------------------------------
+// Lotes y vencimientos
+// ---------------------------------------------------------------------------
+
+export type BatchRow = {
+  id: string;
+  lotCode: string;
+  expiresOn: string | null;
+  quantity: number;
+  notes: string | null;
+};
+
+/** Lotes de un producto con su stock vigente. */
+export async function listProductBatches(
+  clinicId: string,
+  productId: string,
+): Promise<BatchRow[]> {
+  const rows = await db
+    .select({
+      id: productBatches.id,
+      lotCode: productBatches.lotCode,
+      expiresOn: productBatches.expiresOn,
+      notes: productBatches.notes,
+      quantity: sql<number>`coalesce(sum(${stockMovements.delta}), 0)::int`,
+    })
+    .from(productBatches)
+    .leftJoin(stockMovements, eq(stockMovements.batchId, productBatches.id))
+    .where(and(eq(productBatches.clinicId, clinicId), eq(productBatches.productId, productId)))
+    .groupBy(productBatches.id, productBatches.lotCode, productBatches.expiresOn, productBatches.notes)
+    .orderBy(asc(productBatches.expiresOn));
+
+  return rows;
+}
+
+/**
+ * Crea o recupera un lote.
+ *
+ * Si ya existe uno con el mismo código para ese producto, se devuelve ese:
+ * registrar dos veces el mismo lote es un error de tipeo del usuario, no un
+ * lote nuevo, y crear duplicados rompería la trazabilidad.
+ */
+export async function ensureBatch(input: {
+  clinicId: string;
+  productId: string;
+  lotCode: string;
+  expiresOn: string | null;
+  notes?: string | null;
+}): Promise<{ ok: true; batchId: string } | { ok: false; error: string }> {
+  const code = input.lotCode.trim();
+  if (!code) return { ok: false, error: "Escribe el código del lote." };
+
+  const [existing] = await db
+    .select({ id: productBatches.id })
+    .from(productBatches)
+    .where(
+      and(eq(productBatches.productId, input.productId), eq(productBatches.lotCode, code)),
+    )
+    .limit(1);
+
+  if (existing) return { ok: true, batchId: existing.id };
+
+  const [created] = await db
+    .insert(productBatches)
+    .values({
+      clinicId: input.clinicId,
+      productId: input.productId,
+      lotCode: code,
+      expiresOn: input.expiresOn,
+      notes: input.notes ?? null,
+    })
+    .returning({ id: productBatches.id });
+
+  if (!created) return { ok: false, error: "No se pudo crear el lote." };
+  return { ok: true, batchId: created.id };
+}
+
+/**
+ * Alertas de vencimiento de toda la clínica.
+ *
+ * Se separan en vencidos y por vencer. Un lote vencido con existencias no es
+ * solo un aviso: es mercadería que ya no se puede usar y hay que retirar.
+ */
+export async function getExpiryAlerts(clinicId: string) {
+  const today = todayInLima();
+
+  const rows = await db
+    .select({
+      batchId: productBatches.id,
+      productId: productBatches.productId,
+      productName: clinicProducts.name,
+      sku: clinicProducts.sku,
+      category: clinicProducts.category,
+      unit: clinicProducts.unit,
+      lotCode: productBatches.lotCode,
+      expiresOn: productBatches.expiresOn,
+      quantity: sql<number>`coalesce(sum(${stockMovements.delta}), 0)::int`,
+    })
+    .from(productBatches)
+    .innerJoin(clinicProducts, eq(clinicProducts.id, productBatches.productId))
+    .leftJoin(stockMovements, eq(stockMovements.batchId, productBatches.id))
+    .where(and(eq(productBatches.clinicId, clinicId), eq(clinicProducts.isActive, true)))
+    .groupBy(
+      productBatches.id,
+      productBatches.productId,
+      clinicProducts.name,
+      clinicProducts.sku,
+      clinicProducts.category,
+      clinicProducts.unit,
+      productBatches.lotCode,
+      productBatches.expiresOn,
+    );
+
+  const withStock = rows.filter((row) => row.quantity > 0);
+  const expired = withStock.filter(
+    (row) => row.expiresOn !== null && row.expiresOn < today,
+  );
+  const expiringSoon = withStock.filter(
+    (row) => row.expiresOn !== null && row.expiresOn >= today && daysBetween(today, row.expiresOn) <= EXPIRY_WARNING_DAYS,
+  );
+
+  return {
+    today,
+    expired: expired.sort((a, b) => (a.expiresOn ?? "").localeCompare(b.expiresOn ?? "")),
+    expiringSoon: expiringSoon.sort((a, b) => (a.expiresOn ?? "").localeCompare(b.expiresOn ?? "")),
+    expiredCount: expired.length,
+    expiringSoonCount: expiringSoon.length,
+  };
+}

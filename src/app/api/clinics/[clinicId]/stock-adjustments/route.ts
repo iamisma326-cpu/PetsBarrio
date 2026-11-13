@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { auth } from "@/lib/auth/server";
 import { canManageCash, getClinicAccess } from "@/lib/clinic/access";
-import { recordStockMovement } from "@/lib/clinic/inventory";
+import { ensureBatch, recordStockMovement } from "@/lib/clinic/inventory";
 import { adjustStockSchema } from "@/lib/validation/clinic";
 
 export const runtime = "nodejs";
@@ -42,6 +42,23 @@ export async function POST(
     );
   }
 
+  // Si el movimiento trae un código de lote, se crea (o se recupera) y el
+  // movimiento queda asociado. Así la compra de 10 vacunas del lote
+  // "A-2026-03" sabe de qué lote vino.
+  let batchId = input.data.batchId ?? null;
+  if (!batchId && input.data.lotCode) {
+    const batch = await ensureBatch({
+      clinicId,
+      productId: input.data.productId,
+      lotCode: input.data.lotCode,
+      expiresOn: input.data.expiresOn ?? null,
+    });
+    if (!batch.ok) {
+      return NextResponse.json({ error: batch.error }, { status: 400 });
+    }
+    batchId = batch.batchId;
+  }
+
   const result = await recordStockMovement({
     clinicId,
     productId: input.data.productId,
@@ -49,6 +66,7 @@ export async function POST(
     reason: input.data.reason,
     note: input.data.note,
     memberId: access.memberId,
+    batchId,
   });
 
   if (!result.ok) {
