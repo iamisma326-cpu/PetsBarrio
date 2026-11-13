@@ -253,6 +253,19 @@ export const vaccinationRecords = pgTable(
     petId: uuid("pet_id")
       .notNull()
       .references(() => pets.id, { onDelete: "restrict" }),
+    /**
+     * Clínica que aplicó la vacuna.
+     *
+     * Nula cuando el registro lo creó el propio tutor desde su pasaporte:
+     * ahí no hay clínica de por medio. Una vacuna puesta en la consulta sí
+     * lleva clínica, para que el historial de la ficha distinga lo que hizo
+     * este establecimiento de lo que el dueño reportó por su cuenta.
+     */
+    clinicId: uuid("clinic_id").references(() => clinics.id, { onDelete: "set null" }),
+    /** Miembro del personal que la registró, si vino de una clínica. */
+    recordedByMemberId: uuid("recorded_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
     vaccineCode: varchar("vaccine_code", { length: 48 })
       .notNull()
       .references(() => vaccineCatalog.code, { onDelete: "restrict" }),
@@ -265,6 +278,7 @@ export const vaccinationRecords = pgTable(
   },
   (table) => [
     index("vaccination_records_pet_date_idx").on(table.petId, table.administeredOn),
+    index("vaccination_records_clinic_idx").on(table.clinicId, table.administeredOn),
     check(
       "vaccination_next_due_after_administered",
       sql`${table.nextDueOn} IS NULL OR ${table.nextDueOn} >= ${table.administeredOn}`,
@@ -956,5 +970,41 @@ export const invoiceShareLinks = pgTable(
     index("invoice_share_links_token_idx").on(table.tokenHash),
     index("invoice_share_links_invoice_idx").on(table.invoiceId),
     check("invoice_share_links_access_count_valid", sql`${table.accessCount} >= 0`),
+  ],
+);
+
+/**
+ * Enlaces públicos de recetas.
+ *
+ * Misma mecánica que la boleta (token hasheado, caducidad, contador de
+ * aperturas) pero en su propia tabla: una receta no es un documento
+ * contable, no lleva importes y no debe compartir permisos con la caja.
+ * Mezclarlas obligaría a que la tabla de facturación cargara con datos
+ * clínicos, que se rigen por otras reglas de acceso.
+ */
+export const prescriptionShareLinks = pgTable(
+  "prescription_share_links",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    prescriptionId: uuid("prescription_id")
+      .notNull()
+      .references(() => prescriptions.id, { onDelete: "cascade" }),
+    tokenHash: varchar("token_hash", { length: 64 }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdByMemberId: uuid("created_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    accessCount: integer("access_count").notNull().default(0),
+    lastAccessAt: timestamp("last_access_at", { withTimezone: true }),
+  },
+  (table) => [
+    unique("prescription_share_links_token_unique").on(table.tokenHash),
+    index("prescription_share_links_token_idx").on(table.tokenHash),
+    index("prescription_share_links_prescription_idx").on(table.prescriptionId),
+    check("prescription_share_links_access_count_valid", sql`${table.accessCount} >= 0`),
   ],
 );

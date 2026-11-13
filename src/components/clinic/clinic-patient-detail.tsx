@@ -4,6 +4,7 @@ import { FilePlus2, FileText, Loader2, ShieldCheck } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
 import { ClinicAttachments } from "./clinic-attachments";
+import { ClinicTimeline } from "./clinic-timeline";
 import { ClinicWeightChart } from "./clinic-weight-chart";
 import { PrescriptionForm, PrescriptionList } from "./prescription-form";
 
@@ -65,15 +66,21 @@ const TYPE_LABELS: Record<string, string> = Object.fromEntries(
 
 export function ClinicPatientDetail({
   clinicId,
+  clinicName,
   petId,
   pet,
   vaccinations,
+  ownerPhone,
   canWrite,
 }: {
   clinicId: string;
+  /** Va en el mensaje de WhatsApp al compartir una receta. */
+  clinicName: string;
   petId: string;
   pet: Pet;
   vaccinations: Vaccination[];
+  /** Teléfono del tutor, ya en formato internacional; `null` si no hay. */
+  ownerPhone: string | null;
   canWrite: boolean;
 }) {
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -251,7 +258,13 @@ export function ClinicPatientDetail({
         {prescriptions.length > 0 ? (
           <section className="form-card mt-4">
             <h3 className="font-semibold">Recetas emitidas</h3>
-            <PrescriptionList clinicId={clinicId} prescriptions={prescriptions} />
+            <PrescriptionList
+              clinicId={clinicId}
+              clinicName={clinicName}
+              ownerPhone={ownerPhone}
+              patientName={pet.name}
+              prescriptions={prescriptions}
+            />
           </section>
         ) : null}
 
@@ -367,54 +380,71 @@ export function ClinicPatientDetail({
               <p className="mt-2">Cargando historia…</p>
             </div>
           </div>
-        ) : entries.length === 0 ? (
-          <div className="clinic-table-wrap mt-4">
-            <div className="clinic-empty">
-              <p>Esta mascota todavía no tiene atenciones registradas.</p>
-            </div>
-          </div>
         ) : (
           <>
-            <ClinicWeightChart entries={entries} />
-            <ol className="mt-4 grid gap-3">
-            {entries.map((entry) => (
-              <li key={entry.id} className="form-card">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="clinic-badge clinic-badge-confirmed">
-                      {TYPE_LABELS[entry.entryType] ?? entry.entryType}
-                    </span>
-                    <h3 className="font-semibold">{entry.title}</h3>
-                  </div>
-                  <span className="text-xs text-muted">{dateFormatter.format(new Date(entry.createdAt))}</span>
-                </div>
-                <p className="mt-2 whitespace-pre-line text-sm leading-6">{entry.body}</p>
-                {entry.diagnosis || entry.treatment ? (
-                  <dl className="mt-3 grid gap-1 text-sm sm:grid-cols-2">
-                    {entry.diagnosis ? (
-                      <div>
-                        <dt className="text-xs uppercase tracking-wide text-muted">Diagnóstico</dt>
-                        <dd>{entry.diagnosis}</dd>
+            {/* La línea de tiempo mezcla atenciones, vacunas y recetas: es la
+                vista que responde "qué le pasó a este paciente y en qué
+                orden", sin saltar entre secciones. */}
+            <section className="mt-6">
+              <h3 className="font-semibold">Línea de tiempo</h3>
+              <ClinicTimeline
+                entries={entries}
+                vaccinations={vaccinations}
+                prescriptions={prescriptions}
+                clinicId={clinicId}
+                petId={petId}
+              />
+            </section>
+
+            {entries.length > 0 ? (
+              <section className="mt-6">
+                <h3 className="font-semibold">Atenciones en detalle</h3>
+                <ClinicWeightChart entries={entries} />
+                <ol className="mt-4 grid gap-3">
+                  {entries.map((entry) => (
+                    <li key={entry.id} className="form-card">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="clinic-badge clinic-badge-confirmed">
+                            {TYPE_LABELS[entry.entryType] ?? entry.entryType}
+                          </span>
+                          <h3 className="font-semibold">{entry.title}</h3>
+                        </div>
+                        <span className="text-xs text-muted">
+                          {dateFormatter.format(new Date(entry.createdAt))}
+                        </span>
                       </div>
-                    ) : null}
-                    {entry.treatment ? (
-                      <div>
-                        <dt className="text-xs uppercase tracking-wide text-muted">Tratamiento</dt>
-                        <dd>{entry.treatment}</dd>
+                      <p className="mt-2 whitespace-pre-line text-sm leading-6">{entry.body}</p>
+                      {entry.diagnosis || entry.treatment ? (
+                        <dl className="mt-3 grid gap-1 text-sm sm:grid-cols-2">
+                          {entry.diagnosis ? (
+                            <div>
+                              <dt className="text-xs uppercase tracking-wide text-muted">Diagnóstico</dt>
+                              <dd>{entry.diagnosis}</dd>
+                            </div>
+                          ) : null}
+                          {entry.treatment ? (
+                            <div>
+                              <dt className="text-xs uppercase tracking-wide text-muted">Tratamiento</dt>
+                              <dd>{entry.treatment}</dd>
+                            </div>
+                          ) : null}
+                        </dl>
+                      ) : null}
+                      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+                        {entry.weightKg ? <span>Peso {Number(entry.weightKg).toFixed(1)} kg</span> : null}
+                        {entry.temperatureC ? (
+                          <span>Temp. {Number(entry.temperatureC).toFixed(1)} °C</span>
+                        ) : null}
+                        {entry.heartRateBpm ? <span>FC {entry.heartRateBpm} lpm</span> : null}
+                        {entry.followUpOn ? <span>Control {entry.followUpOn}</span> : null}
+                        <span>Registró {entry.authorName}</span>
                       </div>
-                    ) : null}
-                  </dl>
-                ) : null}
-                <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
-                  {entry.weightKg ? <span>Peso {Number(entry.weightKg).toFixed(1)} kg</span> : null}
-                  {entry.temperatureC ? <span>Temp. {Number(entry.temperatureC).toFixed(1)} °C</span> : null}
-                  {entry.heartRateBpm ? <span>FC {entry.heartRateBpm} lpm</span> : null}
-                  {entry.followUpOn ? <span>Control {entry.followUpOn}</span> : null}
-                  <span>Registró {entry.authorName}</span>
-                </div>
-              </li>
-            ))}
-            </ol>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            ) : null}
           </>
         )}
       </div>

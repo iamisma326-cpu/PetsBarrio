@@ -5,7 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { ClinicHeader } from "@/components/clinic/clinic-header";
 import { ClinicPatientDetail } from "@/components/clinic/clinic-patient-detail";
 import { auth } from "@/lib/auth/server";
-import { getClinicAccess, getClinicPatientPet, listUserClinics } from "@/lib/clinic/access";
+import { getClinicAccess, getClinicPatientPet, getPetOwnerPhone, listUserClinics } from "@/lib/clinic/access";
 import { vaccinationsView } from "@/lib/clinic/queries";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +26,7 @@ export default async function ClinicPatientPage({
   if (!pet) notFound();
 
   const vaccinations = await vaccinationsView(petId);
+  const ownerPhone = await getPetOwnerPhone(clinicId, petId);
 
   return (
     <main className="min-h-screen">
@@ -54,9 +55,11 @@ export default async function ClinicPatientPage({
 
         <ClinicPatientDetail
           clinicId={clinicId}
+          clinicName={access.clinicName}
           petId={petId}
           pet={pet}
           vaccinations={vaccinations}
+          ownerPhone={ownerPhone}
           canWrite={access.role === "owner" || access.role === "vet"}
         />
       </section>

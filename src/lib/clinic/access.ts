@@ -3,7 +3,7 @@ import "server-only";
 import { and, eq, isNull } from "drizzle-orm";
 
 import { db } from "@/db/client";
-import { clinicMembers, clinicPatients, clinics, people, pets } from "@/db/schema";
+import { clinicMembers, clinicOwners, clinicPatients, clinics, people, pets } from "@/db/schema";
 import type { PersonNameInput } from "@/lib/identity/names";
 import { composeDisplayName } from "@/lib/identity/names";
 
@@ -177,4 +177,29 @@ export async function getClinicPatientPet(clinicId: string, petId: string) {
     .limit(1);
 
   return link ? pet : null;
+}
+
+/**
+ * Teléfono del tutor de una mascota de la clínica, ya listo para WhatsApp.
+ *
+ * Se resuelve aparte de `getClinicPatientPet` porque compartir una receta es
+ * opcional: la ficha no debe pagar el join extra si nadie va a mandarla.
+ * Devuelve `null` cuando el tutor no tiene teléfono, y entonces el enlace de
+ * WhatsApp abre el selector de contactos del propio móvil.
+ */
+export async function getPetOwnerPhone(clinicId: string, petId: string) {
+  const [row] = await db
+    .select({
+      countryCode: clinicOwners.phoneCountryCode,
+      national: clinicOwners.phoneNational,
+    })
+    .from(pets)
+    .innerJoin(clinicOwners, eq(clinicOwners.id, pets.clinicOwnerId))
+    .where(
+      and(eq(pets.id, petId), eq(clinicOwners.clinicId, clinicId), isNull(pets.archivedAt)),
+    )
+    .limit(1);
+
+  if (!row?.national) return null;
+  return `${row.countryCode ?? "+51"}${row.national.replace(/\D/g, "")}`;
 }

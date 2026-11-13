@@ -1,8 +1,11 @@
 "use client";
 
-import { FileText, Loader2, Plus, Printer, Trash2, X } from "lucide-react";
+import { FileText, Loader2, MessageCircle, Plus, Printer, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { FormEvent, useState } from "react";
+
+import { phoneToWhatsAppHref } from "@/lib/identity/phone";
+import { buildPrescriptionShareMessage } from "@/lib/clinic/share-message";
 
 type Entry = { id: string; title: string; createdAt: string };
 
@@ -335,9 +338,17 @@ export function PrescriptionForm({
 /** Lista de recetas emitidas, con enlace a la versión imprimible. */
 export function PrescriptionList({
   clinicId,
+  clinicName,
+  ownerPhone,
+  patientName,
   prescriptions,
 }: {
   clinicId: string;
+  /** Para el mensaje de WhatsApp: el tutor debe saber quién le escribe. */
+  clinicName: string;
+  /** Teléfono del tutor si lo hay; sin él, WhatsApp deja elegir contacto. */
+  ownerPhone: string | null;
+  patientName: string | null;
   prescriptions: {
     id: string;
     createdAt: string;
@@ -345,35 +356,109 @@ export function PrescriptionList({
     items: { id: string; medicationName: string; dose: string; frequency: string }[];
   }[];
 }) {
+  const [sharing, setSharing] = useState<string | null>(null);
+  const [error, setError] = useState("");
+
+  /**
+   * Genera el enlace público de la receta y abre WhatsApp con el mensaje
+   * escrito.
+   *
+   * Se abre la pestaña antes de esperar la respuesta: si se abriera después
+   * del `await`, el bloqueador de ventanas emergentes del navegador la
+   * cerraría por no venir de un gesto del usuario.
+   */
+  async function sharePrescription(prescription: (typeof prescriptions)[number]) {
+    setSharing(prescription.id);
+    setError("");
+
+    const tab = window.open("", "_blank");
+
+    try {
+      const response = await fetch(
+        `/api/clinics/${clinicId}/prescriptions/${prescription.id}/share`,
+        { method: "POST" },
+      );
+      const result = await response.json();
+
+      if (!response.ok) {
+        tab?.close();
+        setError(result.error ?? "No pudimos generar el enlace.");
+        return;
+      }
+
+      const url = `${window.location.origin}${result.url}`;
+      const message = buildPrescriptionShareMessage({
+        clinicName,
+        patientName,
+        medicationSummary: prescription.items.map((item) => item.medicationName).join(", "),
+        url,
+      });
+
+      const href = ownerPhone
+        ? `${phoneToWhatsAppHref(null, ownerPhone)}?text=${encodeURIComponent(message)}`
+        : `https://wa.me/?text=${encodeURIComponent(message)}`;
+
+      if (tab) tab.location.href = href;
+      else window.open(href, "_blank");
+    } catch {
+      tab?.close();
+      setError("No pudimos compartir la receta. Revisa tu conexión.");
+    } finally {
+      setSharing(null);
+    }
+  }
+
   if (prescriptions.length === 0) {
     return <p className="mt-2 text-sm text-muted">Todavía no se emitieron recetas.</p>;
   }
 
   return (
-    <ul className="mt-3 grid gap-2">
-      {prescriptions.map((prescription) => (
-        <li
-          key={prescription.id}
-          className="flex items-start justify-between gap-3 rounded-xl border border-[#eef8f2] px-3 py-2 text-sm"
-        >
-          <div>
-            <p className="font-medium">
-              {prescription.items.map((item) => item.medicationName).join(", ")}
-            </p>
-            <p className="text-xs text-muted">
-              {new Date(prescription.createdAt).toLocaleDateString("es-PE")} ·{" "}
-              {prescription.prescribedByName}
-            </p>
-          </div>
-          <Link
-            href={`/clinica/${clinicId}/recetas/${prescription.id}`}
-            className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-[#1e8449] hover:underline"
+    <>
+      {error ? (
+        <p className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <ul className="mt-3 grid gap-2">
+        {prescriptions.map((prescription) => (
+          <li
+            key={prescription.id}
+            className="flex items-start justify-between gap-3 rounded-xl border border-[#eef8f2] px-3 py-2 text-sm"
           >
-            <Printer size={14} aria-hidden="true" />
-            Imprimir
-          </Link>
-        </li>
-      ))}
-    </ul>
+            <div>
+              <p className="font-medium">
+                {prescription.items.map((item) => item.medicationName).join(", ")}
+              </p>
+              <p className="text-xs text-muted">
+                {new Date(prescription.createdAt).toLocaleDateString("es-PE")} ·{" "}
+                {prescription.prescribedByName}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-3">
+              <Link
+                href={`/clinica/${clinicId}/recetas/${prescription.id}`}
+                className="inline-flex items-center gap-1 text-sm font-semibold text-[#1e8449] hover:underline"
+              >
+                <Printer size={14} aria-hidden="true" />
+                Imprimir
+              </Link>
+              <button
+                type="button"
+                onClick={() => void sharePrescription(prescription)}
+                disabled={sharing === prescription.id}
+                className="inline-flex items-center gap-1 text-sm font-semibold text-[#1e8449] hover:underline disabled:opacity-60"
+              >
+                {sharing === prescription.id ? (
+                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <MessageCircle size={14} aria-hidden="true" />
+                )}
+                WhatsApp
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }

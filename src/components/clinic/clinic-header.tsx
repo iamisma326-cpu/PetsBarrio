@@ -15,6 +15,9 @@ const TABS: Tab[] = [
   { segment: "", label: "Resumen" },
   { segment: "/citas", label: "Citas" },
   { segment: "/pacientes", label: "Pacientes" },
+  // Vacunas va junto a Pacientes: es trabajo clínico del día (a quién le
+  // toca el refuerzo), no administración del negocio.
+  { segment: "/vacunas", label: "Vacunas" },
   { segment: "/inventario", label: "Inventario" },
   { segment: "/caja", label: "Caja" },
   // Reportes va después de Caja: es el análisis de lo que se cobró. Solo la
