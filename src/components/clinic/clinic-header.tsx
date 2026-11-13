@@ -27,6 +27,9 @@ const TABS: Tab[] = [
   // Hospitalización va tras Laboratorio: es el otro trabajo que no se cierra
   // en la consulta, el que hay que revisar en el turno.
   { segment: "/hospitalizacion", label: "Hospitalización" },
+  // Cirugías va tras Hospitalización: es el otro trabajo de quirófano y se
+  // consulta por día, no por paciente.
+  { segment: "/cirugias", label: "Cirugías" },
   { segment: "/inventario", label: "Inventario" },
   { segment: "/caja", label: "Caja" },
   // Reportes va después de Caja: es el análisis de lo que se cobró. Solo la

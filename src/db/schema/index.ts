@@ -776,6 +776,64 @@ export const internamientoSignos = pgTable(
  * veterinario pide "hemograma + bioquímica" en el mismo envío y espera un solo
  * resultado.
  */
+/**
+ * Cirugía programada.
+ *
+ * No es una cita: tiene preparación previa, tipo de anestesia, hora de
+ * quirófano y postoperatorio. Metida en `appointments` obligaría a que una
+ * cita cargara con anestesia y estado quirúrgico que el calendario de
+ * consultas no usa.
+ */
+export const surgeries = pgTable(
+  "surgeries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    petId: uuid("pet_id")
+      .notNull()
+      .references(() => pets.id, { onDelete: "cascade" }),
+    clinicalEntryId: uuid("clinical_entry_id").references(() => clinicalEntries.id, {
+      onDelete: "set null",
+    }),
+    surgeonMemberId: uuid("surgeon_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+    procedureName: varchar("procedure_name", { length: 200 }).notNull(),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+    anesthesiaType: varchar("anesthesia_type", { length: 30 }).notNull().default("general"),
+    status: varchar("status", { length: 20 }).notNull().default("programada"),
+    // Ayuno y preparación: se anotan antes y se consultan el día de la cirugía.
+    preparation: varchar("preparation", { length: 600 }),
+    // Lo que se encontró y se hizo durante el acto quirúrgico.
+    findings: varchar("findings", { length: 2000 }),
+    observations: varchar("observations", { length: 2000 }),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("surgeries_clinic_status_idx").on(table.clinicId, table.status, table.scheduledAt),
+    index("surgeries_pet_idx").on(table.clinicId, table.petId, table.scheduledAt),
+    check(
+      "surgeries_status_valid",
+      sql`${table.status} IN ('programada', 'en_curso', 'completada', 'cancelada', 'suspendida')`,
+    ),
+    check(
+      "surgeries_anesthesia_valid",
+      sql`${table.anesthesiaType} IN ('general', 'local', 'sedacion', 'epidural', 'regional')`,
+    ),
+    // Una cirugía terminada tiene que tener hora de fin; si no, quedó abierta
+    // y ocupa quirófano para siempre en la agenda.
+    check(
+      "surgeries_finish_coherente",
+      sql`(${table.status} <> 'completada') OR (${table.finishedAt} IS NOT NULL)`,
+    ),
+  ],
+);
+
 export const labOrders = pgTable(
   "lab_orders",
   {
