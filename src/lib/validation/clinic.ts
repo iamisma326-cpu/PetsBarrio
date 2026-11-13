@@ -278,3 +278,59 @@ export const createInvoiceLineSchema = z.object({
 export type CreateClinicInput = z.infer<typeof createClinicSchema>;
 export type RequestAppointmentInput = z.infer<typeof requestAppointmentSchema>;
 export type CreateClinicalEntryInput = z.infer<typeof createClinicalEntrySchema>;
+
+// ---------------------------------------------------------------------------
+// Recetas
+// ---------------------------------------------------------------------------
+
+/** Un medicamento de la receta. */
+export const prescriptionItemSchema = z.object({
+  medicationName: personNameField(160, "Escribe el nombre del medicamento."),
+  presentation: trimmed(120).optional(),
+  dose: trimmed(80).min(1, "Escribe la dosis (por ejemplo: 1 tableta)."),
+  frequency: trimmed(80).min(1, "Escribe la frecuencia (por ejemplo: cada 8 horas)."),
+  durationDays: z.number().int().min(1).max(365).optional(),
+  quantity: trimmed(40).optional(),
+  notes: trimmed(400).optional(),
+});
+
+/**
+ * Receta completa.
+ *
+ * Exige al menos un medicamento: una receta vacía no tiene sentido clínico y
+ * es lo que un veterinario imprimiría por error.
+ *
+ * `clinicalEntryId` es obligatorio porque la receta debe quedar atada a la
+ * atención que la originó; si no, no hay forma de auditar quién la emitió ni
+ * por qué.
+ */
+export const createPrescriptionSchema = z.object({
+  clinicalEntryId: z.string().uuid("Selecciona la atención que origina la receta."),
+  instructions: trimmed(1000).optional(),
+  validUntil: z
+    .string()
+    .trim()
+    .optional()
+    .refine(
+      (value) => !value || !Number.isNaN(Date.parse(value)),
+      "Revisa la fecha de vigencia.",
+    ),
+  items: z
+    .array(prescriptionItemSchema)
+    .min(1, "Agrega al menos un medicamento.")
+    .max(20, "Una receta no puede tener más de 20 medicamentos."),
+});
+
+export const COMMON_FREQUENCIES = [
+  "cada 8 horas",
+  "cada 12 horas",
+  "cada 24 horas",
+  "cada 48 horas",
+  "cada 6 horas",
+  "una vez al día",
+  "dos veces al día",
+  "tres veces al día",
+] as const;
+
+export type CreatePrescriptionInput = z.infer<typeof createPrescriptionSchema>;
+export type PrescriptionItemInput = z.infer<typeof prescriptionItemSchema>;

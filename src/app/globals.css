@@ -5413,3 +5413,245 @@ select {
 .field-control.field-control-search {
   padding-left: 2.75rem;
 }
+
+/* ---------------------------------------------------------------------------
+   Receta imprimible
+   La pantalla usa una hoja A4 centrada; al imprimir desaparece todo menos
+   el documento, de modo que el papel sale limpio sin depender del navegador.
+   --------------------------------------------------------------------------- */
+.prescription-page {
+  min-height: 100vh;
+  background: #f4f8f5;
+  padding: 1.5rem 1rem 3rem;
+}
+
+.prescription-toolbar {
+  max-width: 210mm;
+  margin: 0 auto 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.85rem;
+}
+
+.prescription-back {
+  color: #1e8449;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.prescription-back:hover {
+  text-decoration: underline;
+}
+
+.prescription-hint {
+  color: #6c7a89;
+}
+
+.prescription-print {
+  max-width: 210mm;
+  margin: 0 auto;
+  background: #ffffff;
+  padding: 18mm 16mm;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(20, 50, 35, 0.12);
+  color: #203428;
+  font-family: var(--ph-body, system-ui, sans-serif);
+}
+
+.prescription-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 2rem;
+  padding-bottom: 12px;
+  border-bottom: 2px solid #2ecc71;
+}
+
+.prescription-clinic {
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: #1e8449;
+  margin: 0;
+}
+
+.prescription-legal {
+  margin: 2px 0 0;
+  font-size: 0.8rem;
+  color: #4b5b54;
+}
+
+.prescription-clinic-meta {
+  margin: 2px 0 0;
+  font-size: 0.75rem;
+  color: #6c7a89;
+}
+
+.prescription-title-block {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.prescription-title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #1e8449;
+}
+
+.prescription-number,
+.prescription-date {
+  margin: 2px 0 0;
+  font-size: 0.75rem;
+  color: #6c7a89;
+}
+
+.prescription-patient {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px 16px;
+  margin-top: 14px;
+  padding: 12px;
+  background: #f4f8f5;
+  border-radius: 8px;
+}
+
+.prescription-full {
+  grid-column: 1 / -1;
+}
+
+.prescription-label {
+  margin: 0;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #6c7a89;
+}
+
+.prescription-value {
+  margin: 1px 0 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.prescription-body {
+  margin-top: 20px;
+}
+
+.prescription-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.prescription-table th {
+  text-align: left;
+  padding: 6px 8px;
+  background: #eef8f2;
+  color: #1e8449;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-bottom: 1px solid #d6ecdf;
+}
+
+.prescription-table td {
+  padding: 8px;
+  border-bottom: 1px solid #eef8f2;
+  vertical-align: top;
+}
+
+.prescription-presentation {
+  color: #6c7a89;
+  font-weight: 400;
+}
+
+.prescription-item-note {
+  margin: 2px 0 0;
+  font-size: 0.72rem;
+  color: #6c7a89;
+  font-weight: 400;
+}
+
+.prescription-instructions {
+  margin-top: 16px;
+  padding: 10px 12px;
+  border-left: 3px solid #2ecc71;
+  background: #f4f8f5;
+  font-size: 0.82rem;
+}
+
+.prescription-validity {
+  margin-top: 10px;
+  font-size: 0.75rem;
+  color: #6c7a89;
+}
+
+.prescription-footer {
+  margin-top: 36px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 2rem;
+}
+
+.prescription-signature {
+  min-width: 220px;
+  text-align: center;
+}
+
+.prescription-signature-line {
+  border-top: 1px solid #203428;
+  margin-bottom: 4px;
+}
+
+.prescription-disclaimer {
+  max-width: 220px;
+  margin: 0;
+  font-size: 0.66rem;
+  color: #6c7a89;
+  line-height: 1.4;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
+  /* Ocultar todo lo que no sea el documento. */
+  body * {
+    visibility: hidden;
+  }
+
+  .prescription-print,
+  .prescription-print * {
+    visibility: visible;
+  }
+
+  .prescription-print {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+    border-radius: 0;
+  }
+
+  .prescription-toolbar {
+    display: none;
+  }
+
+  .prescription-page {
+    background: #ffffff;
+    padding: 0;
+  }
+
+  .prescription-table tr {
+    break-inside: avoid;
+  }
+}

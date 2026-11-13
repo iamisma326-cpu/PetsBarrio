@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   createClinicOwnerSchema,
   createClinicPetSchema,
+  createPrescriptionSchema,
   registerPatientSchema,
 } from "./clinic";
 
@@ -106,6 +107,82 @@ describe("registerPatientSchema", () => {
   it("rechaza reutilizar un tutor sin indicar cuál", () => {
     expect(
       registerPatientSchema.safeParse({ origin: "walk_in", ownerMode: "existing", pet }).success,
+    ).toBe(false);
+  });
+});
+
+describe("createPrescriptionSchema", () => {
+  const item = { medicationName: "Amoxicilina", dose: "1 ml", frequency: "cada 12 horas" };
+
+  it("acepta una receta con un medicamento", () => {
+    expect(
+      createPrescriptionSchema.safeParse({
+        clinicalEntryId: "3f0d8f1e-8b6a-4f4e-9a3d-2c1b0a9f8e7d",
+        items: [item],
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rechaza una receta sin medicamentos", () => {
+    // Una receta vacía es lo que el veterinario imprimiría por error.
+    expect(
+      createPrescriptionSchema.safeParse({
+        clinicalEntryId: "3f0d8f1e-8b6a-4f4e-9a3d-2c1b0a9f8e7d",
+        items: [],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("exige la atención que origina la receta", () => {
+    expect(createPrescriptionSchema.safeParse({ items: [item] }).success).toBe(false);
+  });
+
+  it("exige dosis y frecuencia", () => {
+    expect(
+      createPrescriptionSchema.safeParse({
+        clinicalEntryId: "3f0d8f1e-8b6a-4f4e-9a3d-2c1b0a9f8e7d",
+        items: [{ ...item, dose: "" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      createPrescriptionSchema.safeParse({
+        clinicalEntryId: "3f0d8f1e-8b6a-4f4e-9a3d-2c1b0a9f8e7d",
+        items: [{ ...item, frequency: "" }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rechaza un medicamento sin nombre", () => {
+    expect(
+      createPrescriptionSchema.safeParse({
+        clinicalEntryId: "3f0d8f1e-8b6a-4f4e-9a3d-2c1b0a9f8e7d",
+        items: [{ ...item, medicationName: "" }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rechaza más de 20 medicamentos", () => {
+    expect(
+      createPrescriptionSchema.safeParse({
+        clinicalEntryId: "3f0d8f1e-8b6a-4f4e-9a3d-2c1b0a9f8e7d",
+        items: Array.from({ length: 21 }, () => item),
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rechaza una duración fuera de rango", () => {
+    const id = "3f0d8f1e-8b6a-4f4e-9a3d-2c1b0a9f8e7d";
+    expect(
+      createPrescriptionSchema.safeParse({
+        clinicalEntryId: id,
+        items: [{ ...item, durationDays: 0 }],
+      }).success,
+    ).toBe(false);
+    expect(
+      createPrescriptionSchema.safeParse({
+        clinicalEntryId: id,
+        items: [{ ...item, durationDays: 400 }],
+      }).success,
     ).toBe(false);
   });
 });

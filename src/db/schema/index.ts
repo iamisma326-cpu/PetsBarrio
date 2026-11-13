@@ -511,6 +511,59 @@ export const appointments = pgTable(
   ],
 );
 
+export const prescriptions = pgTable(
+  "prescriptions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    // Una receta siempre cuelga de una atención: no existe receta sin consulta.
+    clinicalEntryId: uuid("clinical_entry_id")
+      .notNull()
+      .references(() => clinicalEntries.id, { onDelete: "cascade" }),
+    petId: uuid("pet_id")
+      .notNull()
+      .references(() => pets.id, { onDelete: "restrict" }),
+    prescribedByMemberId: uuid("prescribed_by_member_id")
+      .notNull()
+      .references(() => clinicMembers.id, { onDelete: "restrict" }),
+    instructions: varchar("instructions", { length: 1000 }),
+    validUntil: date("valid_until", { mode: "string" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("prescriptions_pet_idx").on(table.clinicId, table.petId, table.createdAt),
+    index("prescriptions_entry_idx").on(table.clinicalEntryId),
+  ],
+);
+
+export const prescriptionItems = pgTable(
+  "prescription_items",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    prescriptionId: uuid("prescription_id")
+      .notNull()
+      .references(() => prescriptions.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+    medicationName: varchar("medication_name", { length: 160 }).notNull(),
+    presentation: varchar("presentation", { length: 120 }),
+    dose: varchar("dose", { length: 80 }).notNull(),
+    frequency: varchar("frequency", { length: 80 }).notNull(),
+    durationDays: integer("duration_days"),
+    quantity: varchar("quantity", { length: 40 }),
+    notes: varchar("notes", { length: 400 }),
+  },
+  (table) => [
+    check(
+      "prescription_items_duration_valid",
+      sql`${table.durationDays} IS NULL OR ${table.durationDays} BETWEEN 1 AND 365`,
+    ),
+    index("prescription_items_prescription_idx").on(table.prescriptionId, table.position),
+  ],
+);
+
 export const clinicalEntries = pgTable(
   "clinical_entries",
   {

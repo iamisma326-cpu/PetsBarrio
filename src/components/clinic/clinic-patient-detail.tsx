@@ -1,7 +1,9 @@
 "use client";
 
-import { FilePlus2, Loader2, ShieldCheck } from "lucide-react";
+import { FilePlus2, FileText, Loader2, ShieldCheck } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useState } from "react";
+
+import { PrescriptionForm, PrescriptionList } from "./prescription-form";
 
 type Pet = {
   id: string;
@@ -38,6 +40,13 @@ type Entry = {
   authorName: string;
 };
 
+type Prescription = {
+  id: string;
+  createdAt: string;
+  prescribedByName: string;
+  items: { id: string; medicationName: string; dose: string; frequency: string }[];
+};
+
 const ENTRY_TYPES = [
   { value: "consulta", label: "Consulta" },
   { value: "vacunacion", label: "Vacunación" },
@@ -71,6 +80,8 @@ export function ClinicPatientDetail({
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
   const [showForm, setShowForm] = useState(false);
+  const [showPrescriptionForm, setShowPrescriptionForm] = useState(false);
+  const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -84,6 +95,15 @@ export function ClinicPatientDetail({
         return;
       }
       setEntries(result.entries ?? []);
+
+      const rxResponse = await fetch(
+        `/api/clinics/${clinicId}/patients/${petId}/prescriptions`,
+        { cache: "no-store" },
+      );
+      if (rxResponse.ok) {
+        const rxResult = await rxResponse.json();
+        setPrescriptions(rxResult.prescriptions ?? []);
+      }
     } catch {
       setError("No pudimos cargar la historia. Revisa tu conexión.");
     } finally {
@@ -205,16 +225,51 @@ export function ClinicPatientDetail({
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">Atenciones</h2>
           {canWrite ? (
-            <button
-              type="button"
-              className="button button-primary"
-              onClick={() => setShowForm((value) => !value)}
-            >
-              <FilePlus2 size={15} aria-hidden="true" />
-              {showForm ? "Cerrar" : "Registrar atención"}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => setShowForm((value) => !value)}
+              >
+                <FilePlus2 size={15} aria-hidden="true" />
+                {showForm ? "Cerrar" : "Registrar atención"}
+              </button>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => setShowPrescriptionForm((value) => !value)}
+              >
+                <FileText size={15} aria-hidden="true" />
+                {showPrescriptionForm ? "Cerrar" : "Emitir receta"}
+              </button>
+            </div>
           ) : null}
         </div>
+
+        {prescriptions.length > 0 ? (
+          <section className="form-card mt-4">
+            <h3 className="font-semibold">Recetas emitidas</h3>
+            <PrescriptionList clinicId={clinicId} prescriptions={prescriptions} />
+          </section>
+        ) : null}
+
+        {showPrescriptionForm ? (
+          <PrescriptionForm
+            clinicId={clinicId}
+            petId={petId}
+            entries={entries.map((entry) => ({
+              id: entry.id,
+              title: entry.title,
+              createdAt: entry.createdAt,
+            }))}
+            onCancel={() => setShowPrescriptionForm(false)}
+            onCreated={() => {
+              setShowPrescriptionForm(false);
+              setMessage("Receta emitida.");
+              void load();
+            }}
+          />
+        ) : null}
 
         {message ? (
           <p className="mt-3 rounded-xl bg-[#e8f8ee] px-4 py-3 text-sm text-[#1e8449]" role="status">
