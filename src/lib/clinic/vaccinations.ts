@@ -1,13 +1,16 @@
 import "server-only";
 
-import { and, asc, desc, eq, gte, isNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 import { db } from "@/db/client";
+import { authUser } from "@/db/schema/auth";
 import {
   clinicOwners,
   clinicPatients,
   pets,
   people,
+  userProfiles,
   vaccinationRecords,
   vaccineCatalog,
 } from "@/db/schema";
@@ -52,7 +55,8 @@ export async function listClinicVaccinations(
   if (options.from) conditions.push(gte(vaccinationRecords.administeredOn, options.from));
   if (options.to) conditions.push(lte(vaccinationRecords.administeredOn, options.to));
 
-  const ownerPerson = people;
+  const ownerPerson = alias(people, "clinic_owner_person");
+  const accountPerson = alias(people, "account_person");
 
   const rows = await db
     .select({
@@ -62,6 +66,12 @@ export async function listClinicVaccinations(
       givenNames: ownerPerson.givenNames,
       paternalSurname: ownerPerson.paternalSurname,
       maternalSurname: ownerPerson.maternalSurname,
+      accountGivenNames: accountPerson.givenNames,
+      accountPaternalSurname: accountPerson.paternalSurname,
+      accountMaternalSurname: accountPerson.maternalSurname,
+      legacyNames: userProfiles.givenNames,
+      legacySurnames: userProfiles.surnames,
+      accountUserName: authUser.name,
       vaccineName: vaccineCatalog.name,
       administeredOn: vaccinationRecords.administeredOn,
       nextDueOn: vaccinationRecords.nextDueOn,
@@ -70,10 +80,25 @@ export async function listClinicVaccinations(
     .from(vaccinationRecords)
     .innerJoin(pets, eq(pets.id, vaccinationRecords.petId))
     .innerJoin(vaccineCatalog, eq(vaccineCatalog.code, vaccinationRecords.vaccineCode))
-    // El tutor sale de la ficha de la clínica, no del dueño del pet: en la
-    // clínica manda el responsable que se registró ahí.
-    .leftJoin(clinicOwners, eq(clinicOwners.id, pets.clinicOwnerId))
+    // El tutor sale de la ficha de la clínica (`clinic_patients`), no del
+    // dueño del pet: en la clínica manda el responsable que se registró ahí.
+    .leftJoin(
+      clinicPatients,
+      and(
+        eq(clinicPatients.petId, vaccinationRecords.petId),
+        eq(clinicPatients.clinicId, clinicId),
+      ),
+    )
+    .leftJoin(clinicOwners, eq(clinicOwners.id, clinicPatients.clinicOwnerId))
     .leftJoin(ownerPerson, eq(ownerPerson.id, clinicOwners.personId))
+    // Respaldo: la mascota puede pertenecer a una cuenta de VetBarrio en vez
+    // de a un tutor registrado por la clínica. Sin esto la columna Tutor sale
+    // vacía en la mayoría de los pacientes.
+    .leftJoin(userProfiles, eq(userProfiles.userId, pets.ownerId))
+    .leftJoin(accountPerson, eq(accountPerson.id, userProfiles.personId))
+    // Último recurso: el nombre de la cuenta. Las cuentas antiguas y las de
+    // demostración no tienen perfil, y sin esto la columna Tutor salía vacía.
+    .leftJoin(authUser, sql`${authUser.id}::text = ${pets.ownerId}`)
     .where(and(...conditions))
     .orderBy(desc(vaccinationRecords.administeredOn), asc(pets.name))
     .limit(300);
@@ -89,7 +114,13 @@ export async function listClinicVaccinations(
             paternalSurname: row.paternalSurname,
             maternalSurname: row.maternalSurname,
           })
-        : null,
+        : row.accountGivenNames && row.accountPaternalSurname && row.accountMaternalSurname
+          ? composeDisplayName({
+              givenNames: row.accountGivenNames,
+              paternalSurname: row.accountPaternalSurname,
+              maternalSurname: row.accountMaternalSurname,
+            })
+          : (row.legacyNames ?? row.accountUserName ?? null),
     vaccineName: row.vaccineName,
     administeredOn: row.administeredOn,
     nextDueOn: row.nextDueOn,

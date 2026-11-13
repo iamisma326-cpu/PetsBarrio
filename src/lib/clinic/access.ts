@@ -188,15 +188,24 @@ export async function getClinicPatientPet(clinicId: string, petId: string) {
  * WhatsApp abre el selector de contactos del propio móvil.
  */
 export async function getPetOwnerPhone(clinicId: string, petId: string) {
+  // El tutor de la clínica cuelga de `clinic_patients.clinic_owner_id`, no de
+  // `pets.clinic_owner_id`: ese último solo lo usan los pacientes que el
+  // propio tutor registró y en la ficha de la clínica suele venir vacío.
   const [row] = await db
     .select({
       countryCode: clinicOwners.phoneCountryCode,
       national: clinicOwners.phoneNational,
     })
     .from(pets)
-    .innerJoin(clinicOwners, eq(clinicOwners.id, pets.clinicOwnerId))
+    .innerJoin(clinicPatients, eq(clinicPatients.petId, pets.id))
+    .innerJoin(clinicOwners, eq(clinicOwners.id, clinicPatients.clinicOwnerId))
     .where(
-      and(eq(pets.id, petId), eq(clinicOwners.clinicId, clinicId), isNull(pets.archivedAt)),
+      and(
+        eq(pets.id, petId),
+        eq(clinicPatients.clinicId, clinicId),
+        eq(clinicOwners.clinicId, clinicId),
+        isNull(pets.archivedAt),
+      ),
     )
     .limit(1);
 

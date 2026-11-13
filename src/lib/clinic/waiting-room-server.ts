@@ -3,8 +3,17 @@ import "server-only";
 import { and, eq, gte, lt } from "drizzle-orm";
 
 import { db } from "@/db/client";
-import { appointments, clinicOwners, people, pets } from "@/db/schema";
+import { authUser } from "@/db/schema/auth";
+import {
+  appointments,
+  clinicOwners,
+  clinicPatients,
+  people,
+  pets,
+  userProfiles,
+} from "@/db/schema";
 import { composeDisplayName } from "@/lib/identity/names";
+import { sql } from "drizzle-orm";
 
 import { buildWaitingRoom, type WaitingRow } from "./waiting-room";
 
@@ -61,11 +70,27 @@ export async function getWaitingRoom(
       maternalSurname: people.maternalSurname,
       phoneCountryCode: clinicOwners.phoneCountryCode,
       phoneNational: clinicOwners.phoneNational,
+      accountGivenNames: userProfiles.givenNames,
+      accountSurnames: userProfiles.surnames,
+      accountUserName: authUser.name,
     })
     .from(appointments)
     .leftJoin(pets, eq(pets.id, appointments.petId))
-    .leftJoin(clinicOwners, eq(clinicOwners.id, pets.clinicOwnerId))
+    // El tutor cuelga de `clinic_patients`, que es donde la clínica guarda a
+    // su responsable; `pets.clinic_owner_id` suele venir vacío en la ficha.
+    .leftJoin(
+      clinicPatients,
+      and(eq(clinicPatients.petId, appointments.petId), eq(clinicPatients.clinicId, clinicId)),
+    )
+    .leftJoin(clinicOwners, eq(clinicOwners.id, clinicPatients.clinicOwnerId))
     .leftJoin(people, eq(people.id, clinicOwners.personId))
+    // Respaldo para las mascotas que pertenecen a una cuenta de VetBarrio:
+    // sin esto la columna Tutor sale vacía en casi todas las citas.
+    .leftJoin(userProfiles, eq(userProfiles.userId, pets.ownerId))
+    // Último recurso: el nombre de la cuenta. Muchas cuentas antiguas (y las
+    // de demostración) no tienen perfil, y sin esto la recepción veía la
+    // columna Tutor en blanco.
+    .leftJoin(authUser, sql`${authUser.id}::text = ${pets.ownerId}`)
     .where(
       and(
         eq(appointments.clinicId, clinicId),
@@ -102,7 +127,7 @@ export async function getWaitingRoom(
             paternalSurname: row.paternalSurname ?? "",
             maternalSurname: row.maternalSurname ?? "",
           })
-        : null,
+        : (row.accountGivenNames ?? row.accountSurnames ?? row.accountUserName ?? null),
       ownerPhone: row.phoneNational
         ? `${row.phoneCountryCode ?? "+51"}${row.phoneNational.replace(/\D/g, "")}`
         : null,
