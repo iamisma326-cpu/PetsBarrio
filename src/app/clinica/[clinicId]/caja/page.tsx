@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { ClinicHeader } from "@/components/clinic/clinic-header";
 import { ClinicCash } from "@/components/clinic/clinic-cash";
 import { auth } from "@/lib/auth/server";
-import { getClinicAccess, listUserClinics } from "@/lib/clinic/access";
+import { canManageCash, getClinicAccess, listUserClinics } from "@/lib/clinic/access";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +33,7 @@ export default async function ClinicCashPage({ params }: PageProps<"/clinica/[cl
             Registra los cobros del día y revisa lo que queda pendiente.
           </p>
         </div>
-        <ClinicCash clinicId={clinicId} />
+        <ClinicCash clinicId={clinicId} canManage={canManageCash(access.role)} />
       </section>
     </main>
   );

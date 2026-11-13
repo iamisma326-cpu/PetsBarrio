@@ -5589,11 +5589,16 @@ select {
 }
 
 .prescription-footer {
-  margin-top: 36px;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 2rem;
+  margin-top: 30px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 1rem 2rem;
+}
+
+/* El aviso legal ocupa la fila completa, debajo de firma y sello. */
+.prescription-disclaimer {
+  grid-column: 1 / -1;
 }
 
 .prescription-signature {
@@ -5607,7 +5612,7 @@ select {
 }
 
 .prescription-disclaimer {
-  max-width: 220px;
+  max-width: none;
   margin: 0;
   font-size: 0.66rem;
   color: #6c7a89;
@@ -5653,5 +5658,34 @@ select {
 
   .prescription-table tr {
     break-inside: avoid;
+  }
+}
+
+/* Firma manuscrita y sello de la receta */
+.prescription-scribble {
+  display: block;
+  width: 170px;
+  height: 60px;
+  margin: 0 auto -6px;
+}
+
+.prescription-stamp-block {
+  flex-shrink: 0;
+}
+
+.prescription-stamp {
+  width: 118px;
+  height: 118px;
+  display: block;
+  /* Ligeramente girado y translúcido: se lee como un sello estampado. */
+  transform: rotate(-8deg);
+  opacity: 0.88;
+}
+
+@media print {
+  .prescription-stamp {
+    /* Los sellos se imprimen con tinta: mantener el color en papel. */
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }

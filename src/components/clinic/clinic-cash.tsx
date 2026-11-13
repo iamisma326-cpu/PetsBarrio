@@ -1,57 +1,128 @@
 "use client";
 
-import { Loader2, Plus } from "lucide-react";
+import {
+  AlertTriangle,
+  Banknote,
+  CheckCircle2,
+  Loader2,
+  Lock,
+  Plus,
+  Unlock,
+  X,
+} from "lucide-react";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
-type InvoiceLine = {
+type Invoice = {
   id: string;
-  description: string;
-  quantity: number;
-  unitPriceCents: number;
+  series: string;
+  number: number;
   status: string;
-  issuedOn: string;
-  paidAt: string | null;
+  paymentMethod: string | null;
+  subtotalCents: number;
+  discountCents: number;
+  totalCents: number;
+  issuedAt: string;
+  voidReason: string | null;
+  petName: string | null;
+  ownerName: string | null;
 };
 
-type Totals = {
-  lineCount: number;
-  grossCents: number;
-  paidCents: number;
-  pendingCents: number;
+type OpenSession = {
+  id: string;
+  openingCents: number;
+  openedAt: string;
+  cashCents: number;
+  expectedCents: number;
+};
+
+type SessionHistory = {
+  id: string;
+  openedAt: string;
+  closedAt: string | null;
+  openingCents: number;
+  expectedCents: number | null;
+  countedCents: number | null;
+  differenceCents: number | null;
+};
+
+type Report = {
+  totals: {
+    invoiceCount: number;
+    paidCents: number;
+    pendingCents: number;
+    voidedCents: number;
+    byMethod: Record<string, number>;
+    cashCents: number;
+  };
+  sessions: SessionHistory[];
 };
 
 const money = (cents: number) =>
   new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN" }).format(cents / 100);
 
+const METHOD_LABELS: Record<string, string> = {
+  efectivo: "Efectivo",
+  tarjeta: "Tarjeta",
+  yape: "Yape",
+  plin: "Plin",
+  transferencia: "Transferencia",
+};
+
 const STATUS_LABELS: Record<string, string> = {
-  pending: "Pendiente",
+  draft: "Pendiente",
   paid: "Pagado",
   void: "Anulado",
 };
 
-export function ClinicCash({ clinicId }: { clinicId: string }) {
-  const [lines, setLines] = useState<InvoiceLine[]>([]);
-  const [totals, setTotals] = useState<Totals>({ lineCount: 0, grossCents: 0, paidCents: 0, pendingCents: 0 });
+/**
+ * Fecha de hoy en hora de Lima, no en UTC.
+ *
+ * A las 20:00 en Lima, UTC ya es el día siguiente: usar `toISOString()` hacía
+ * que la caja consultara un día en el que todavía no había ningún turno.
+ */
+const today = () =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(new Date());
+
+/** Convierte "12.50" a 1250 céntimos. */
+function solesToCents(value: string): number {
+  const parsed = Number(value.replace(",", "."));
+  return Number.isFinite(parsed) ? Math.round(parsed * 100) : 0;
+}
+
+export function ClinicCash({ clinicId, canManage }: { clinicId: string; canManage: boolean }) {
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [openSession, setOpenSession] = useState<OpenSession | null>(null);
+  const [report, setReport] = useState<Report | null>(null);
   const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [pending, setPending] = useState(false);
-  const [showForm, setShowForm] = useState(false);
-  const [day, setDay] = useState(() => new Date().toISOString().slice(0, 10));
+  const [message, setMessage] = useState("");
+  const [day, setDay] = useState(today);
+  const [showCharge, setShowCharge] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [voiding, setVoiding] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(`/api/clinics/${clinicId}/invoices?from=${day}&to=${day}`, {
-        cache: "no-store",
-      });
-      const result = await response.json();
-      if (!response.ok) {
-        setError(result.error ?? "No pudimos cargar la caja.");
+      const [invoiceRes, sessionRes] = await Promise.all([
+        fetch(`/api/clinics/${clinicId}/invoices?from=${day}&to=${day}`, { cache: "no-store" }),
+        fetch(`/api/clinics/${clinicId}/cash-sessions?from=${day}&to=${day}`, { cache: "no-store" }),
+      ]);
+
+      const invoiceData = await invoiceRes.json();
+      if (!invoiceRes.ok) {
+        setError(invoiceData.error ?? "No pudimos cargar la caja.");
         return;
       }
-      setLines(result.lines ?? []);
-      setTotals(result.totals ?? { lineCount: 0, grossCents: 0, paidCents: 0, pendingCents: 0 });
+      setInvoices(invoiceData.invoices ?? []);
+      setOpenSession(invoiceData.openSession ?? null);
+
+      if (sessionRes.ok) {
+        const sessionData = await sessionRes.json();
+        setReport(sessionData.report ?? null);
+      }
     } catch {
       setError("No pudimos cargar la caja. Revisa tu conexión.");
     } finally {
@@ -60,32 +131,104 @@ export function ClinicCash({ clinicId }: { clinicId: string }) {
   }, [clinicId, day]);
 
   useEffect(() => {
-    let active = true;
-    const timer = window.setTimeout(() => {
-      if (active) void load();
-    }, 0);
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
+    const timer = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(timer);
   }, [load]);
 
-  async function addLine(event: FormEvent<HTMLFormElement>) {
+  async function openCash(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setPending(true);
-    setError("");
     const formEl = event.currentTarget;
     const form = new FormData(formEl);
-    const amount = Number(String(form.get("amount") ?? "0").replace(",", "."));
+    setBusy(true);
+    setError("");
+
+    try {
+      const response = await fetch(`/api/clinics/${clinicId}/cash-sessions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          openingCents: solesToCents(String(form.get("opening") ?? "0")),
+          notes: String(form.get("notes") ?? ""),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setError(result.error ?? "No pudimos abrir la caja.");
+        return;
+      }
+      formEl.reset();
+      setMessage("Caja abierta.");
+      await load();
+    } catch {
+      setError("No pudimos abrir la caja. Revisa tu conexión.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function closeCash(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!openSession) return;
+    const formEl = event.currentTarget;
+    const form = new FormData(formEl);
+    setBusy(true);
+    setError("");
+
+    try {
+      const response = await fetch(
+        `/api/clinics/${clinicId}/cash-sessions/${openSession.id}/close`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            countedCents: solesToCents(String(form.get("counted") ?? "0")),
+            notes: String(form.get("notes") ?? ""),
+          }),
+        },
+      );
+      const result = await response.json();
+      if (!response.ok) {
+        setError(result.error ?? "No pudimos cerrar la caja.");
+        return;
+      }
+      formEl.reset();
+      setClosing(false);
+
+      const difference = result.differenceCents as number;
+      setMessage(
+        difference === 0
+          ? "Caja cerrada. Cuadra exacto: S/ 0.00 de diferencia."
+          : `Caja cerrada con una diferencia de ${money(difference)}.`,
+      );
+      await load();
+    } catch {
+      setError("No pudimos cerrar la caja. Revisa tu conexión.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function charge(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formEl = event.currentTarget;
+    const form = new FormData(formEl);
+    setBusy(true);
+    setError("");
 
     try {
       const response = await fetch(`/api/clinics/${clinicId}/invoices`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          description: String(form.get("description") ?? ""),
-          quantity: Math.max(1, Number(form.get("quantity") ?? 1)),
-          unitPriceCents: Math.round(amount * 100),
+          lines: [
+            {
+              description: String(form.get("description") ?? ""),
+              quantity: Number(form.get("quantity") ?? 1),
+              unitPriceCents: solesToCents(String(form.get("price") ?? "0")),
+            },
+          ],
+          discountCents: solesToCents(String(form.get("discount") ?? "0")),
+          paymentMethod: String(form.get("paymentMethod") ?? "efectivo"),
         }),
       });
       const result = await response.json();
@@ -93,122 +236,392 @@ export function ClinicCash({ clinicId }: { clinicId: string }) {
         setError(result.error ?? "No pudimos registrar el cobro.");
         return;
       }
-      setShowForm(false);
       formEl.reset();
+      setShowCharge(false);
+      setMessage(`Comprobante ${result.series}-${String(result.number).padStart(6, "0")} emitido.`);
       await load();
     } catch {
       setError("No pudimos registrar el cobro. Revisa tu conexión.");
     } finally {
-      setPending(false);
+      setBusy(false);
     }
   }
 
+  async function voidInvoice(invoiceId: string) {
+    setBusy(true);
+    setError("");
+
+    try {
+      const response = await fetch(`/api/clinics/${clinicId}/invoices/${invoiceId}/void`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: "Anulado desde caja" }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setError(result.error ?? "No pudimos anular el comprobante.");
+        return;
+      }
+      setVoiding(null);
+      setMessage("Comprobante anulado.");
+      await load();
+    } catch {
+      setError("No pudimos anular el comprobante.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const difference = (session: SessionHistory) =>
+    session.differenceCents === null ? null : session.differenceCents;
+
   return (
-    <div className="mt-6">
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="block">
-          <span className="field-label">Día</span>
-          <input
-            type="date"
-            className="field-control"
-            value={day}
-            onChange={(event) => setDay(event.currentTarget.value)}
-          />
-        </label>
-        <button type="button" className="button button-primary" onClick={() => setShowForm((v) => !v)}>
-          <Plus size={15} aria-hidden="true" />
-          {showForm ? "Cerrar" : "Registrar cobro"}
-        </button>
-      </div>
-
-      <div className="mt-5 grid gap-4 sm:grid-cols-3">
-        <article className="form-card clinic-metric">
-          <span className="clinic-metric-label">Total del día</span>
-          <span className="clinic-metric-value">{money(totals.grossCents)}</span>
-        </article>
-        <article className="form-card clinic-metric">
-          <span className="clinic-metric-label">Cobrado</span>
-          <span className="clinic-metric-value text-[#1e8449]">{money(totals.paidCents)}</span>
-        </article>
-        <article className="form-card clinic-metric">
-          <span className="clinic-metric-label">Por cobrar</span>
-          <span className="clinic-metric-value">{money(totals.pendingCents)}</span>
-        </article>
-      </div>
-
+    <div className="grid gap-6">
+      {message ? (
+        <p className="rounded-xl bg-[#e8f8ee] px-4 py-3 text-sm text-[#1e8449]" role="status">
+          {message}
+        </p>
+      ) : null}
       {error ? (
-        <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
+        <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
           {error}
         </p>
       ) : null}
 
-      {showForm ? (
-        <form className="form-card mt-4 grid gap-4 sm:grid-cols-[1fr_100px_140px_auto]" onSubmit={addLine}>
-          <label className="block">
-            <span className="field-label">Descripción</span>
-            <input name="description" required maxLength={200} className="field-control" placeholder="Consulta general" />
-          </label>
-          <label className="block">
-            <span className="field-label">Cantidad</span>
-            <input name="quantity" type="number" min="1" max="100" defaultValue="1" className="field-control" />
-          </label>
-          <label className="block">
-            <span className="field-label">Importe (S/)</span>
+      {/* --- Estado del turno --- */}
+      <section className="form-card">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 font-semibold">
+              <Banknote size={17} aria-hidden="true" />
+              Turno de caja
+            </h2>
+            {openSession ? (
+              <p className="mt-1 text-sm text-muted">
+                Abierta desde {new Date(openSession.openedAt).toLocaleString("es-PE")} · fondo{" "}
+                {money(openSession.openingCents)}
+              </p>
+            ) : (
+              <p className="mt-1 text-sm text-muted">No hay turno abierto.</p>
+            )}
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <span className="text-muted">Día</span>
             <input
-              name="amount"
-              type="number"
-              step="0.01"
-              min="0"
-              required
-              className="field-control"
-              placeholder="60.00"
+              type="date"
+              value={day}
+              onChange={(event) => setDay(event.currentTarget.value)}
+              className="field-control w-auto"
             />
           </label>
-          <button type="submit" className="button button-primary self-end" disabled={pending}>
-            {pending ? "Guardando…" : "Agregar"}
-          </button>
-        </form>
-      ) : null}
+        </div>
 
-      <div className="clinic-table-wrap mt-4">
-        {loading ? (
-          <div className="clinic-empty">
-            <Loader2 size={20} className="mx-auto animate-spin text-[#2ecc71]" aria-hidden="true" />
-            <p className="mt-2">Cargando caja…</p>
+        {openSession ? (
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl bg-[#f4f8f5] px-4 py-3">
+              <p className="text-xs uppercase tracking-wide text-muted">Efectivo cobrado</p>
+              <p className="mt-1 text-lg font-semibold">{money(openSession.cashCents)}</p>
+            </div>
+            <div className="rounded-xl bg-[#f4f8f5] px-4 py-3">
+              <p className="text-xs uppercase tracking-wide text-muted">Esperado en cajón</p>
+              <p className="mt-1 text-lg font-semibold">{money(openSession.expectedCents)}</p>
+            </div>
+            <div className="flex items-end">
+              {canManage ? (
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => setClosing((value) => !value)}
+                >
+                  <Lock size={15} aria-hidden="true" />
+                  {closing ? "Cancelar" : "Cerrar caja"}
+                </button>
+              ) : null}
+            </div>
           </div>
-        ) : lines.length === 0 ? (
-          <div className="clinic-empty">
-            <p>No hay cobros registrados para este día.</p>
-          </div>
+        ) : canManage ? (
+          <form className="mt-4 grid gap-3 sm:grid-cols-[1fr_2fr_auto] sm:items-end" onSubmit={openCash}>
+            <label className="block">
+              <span className="field-label">Fondo inicial (S/)</span>
+              <input name="opening" className="field-control" placeholder="50.00" defaultValue="0" />
+            </label>
+            <label className="block">
+              <span className="field-label">Nota (opcional)</span>
+              <input name="notes" className="field-control" placeholder="Turno mañana" />
+            </label>
+            <button type="submit" className="button button-primary" disabled={busy}>
+              {busy ? <Loader2 size={15} className="animate-spin" /> : <Unlock size={15} />}
+              Abrir caja
+            </button>
+          </form>
         ) : (
-          <table className="clinic-table">
-            <thead>
-              <tr>
-                <th scope="col">Descripción</th>
-                <th scope="col">Cant.</th>
-                <th scope="col">Precio</th>
-                <th scope="col">Total</th>
-                <th scope="col">Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {lines.map((line) => (
-                <tr key={line.id}>
-                  <td className="font-medium">{line.description}</td>
-                  <td>{line.quantity}</td>
-                  <td>{money(line.unitPriceCents)}</td>
-                  <td className="font-semibold">{money(line.unitPriceCents * line.quantity)}</td>
-                  <td>
-                    <span className={`clinic-badge clinic-badge-${line.status}`}>
-                      {STATUS_LABELS[line.status] ?? line.status}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <p className="mt-3 text-sm text-muted">
+            Solo el administrador de la clínica puede abrir la caja.
+          </p>
         )}
-      </div>
+
+        {closing && openSession ? (
+          <form className="mt-4 grid gap-3 rounded-xl bg-[#f4f8f5] p-4" onSubmit={closeCash}>
+            <p className="text-sm">
+              Cuenta el dinero del cajón y escribe el total. El sistema lo compara con lo esperado
+              ({money(openSession.expectedCents)}).
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className="field-label">Contado (S/)</span>
+                <input
+                  name="counted"
+                  required
+                  className="field-control"
+                  defaultValue={(openSession.expectedCents / 100).toFixed(2)}
+                />
+              </label>
+              <label className="block">
+                <span className="field-label">Observación (opcional)</span>
+                <input name="notes" className="field-control" placeholder="Faltó vuelto" />
+              </label>
+            </div>
+            <button type="submit" className="button button-primary w-fit" disabled={busy}>
+              {busy ? <Loader2 size={15} className="animate-spin" /> : <Lock size={15} />}
+              Cerrar y arquear
+            </button>
+          </form>
+        ) : null}
+      </section>
+
+      {/* --- Cobros del día --- */}
+      <section className="form-card">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-semibold">Cobros del día</h2>
+          {canManage && openSession ? (
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => setShowCharge((value) => !value)}
+            >
+              <Plus size={15} aria-hidden="true" />
+              {showCharge ? "Cerrar" : "Nuevo cobro"}
+            </button>
+          ) : null}
+        </div>
+
+        {showCharge ? (
+          <form className="mt-4 grid gap-3 rounded-xl bg-[#f4f8f5] p-4" onSubmit={charge}>
+            <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
+              <label className="block">
+                <span className="field-label">Servicio</span>
+                <input
+                  name="description"
+                  required
+                  maxLength={200}
+                  className="field-control"
+                  placeholder="Consulta general"
+                />
+              </label>
+              <label className="block">
+                <span className="field-label">Cantidad</span>
+                <input name="quantity" type="number" min="1" defaultValue="1" className="field-control" />
+              </label>
+              <label className="block">
+                <span className="field-label">Precio (S/)</span>
+                <input name="price" required className="field-control" placeholder="50.00" />
+              </label>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <label className="block">
+                <span className="field-label">Descuento (S/)</span>
+                <input name="discount" className="field-control" placeholder="0.00" defaultValue="0" />
+              </label>
+              <label className="block">
+                <span className="field-label">Método de pago</span>
+                <select name="paymentMethod" className="field-control" defaultValue="efectivo">
+                  {Object.entries(METHOD_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="flex items-end">
+                <button type="submit" className="button button-primary" disabled={busy}>
+                  {busy ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
+                  Cobrar
+                </button>
+              </div>
+            </div>
+          </form>
+        ) : null}
+
+        {loading ? (
+          <p className="mt-4 text-sm text-muted">Cargando…</p>
+        ) : invoices.length === 0 ? (
+          <p className="mt-4 text-sm text-muted">
+            No hay cobros registrados para el {new Date(`${day}T12:00:00`).toLocaleDateString("es-PE")}.
+          </p>
+        ) : (
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-xs uppercase tracking-wide text-muted">
+                  <th className="py-2">Comprobante</th>
+                  <th className="py-2">Paciente</th>
+                  <th className="py-2">Método</th>
+                  <th className="py-2 text-right">Total</th>
+                  <th className="py-2">Estado</th>
+                  <th className="py-2" />
+                </tr>
+              </thead>
+              <tbody>
+                {invoices.map((invoice) => (
+                  <tr key={invoice.id} className="border-t border-[#eef8f2]">
+                    <td className="py-2 font-mono text-xs">
+                      {invoice.series}-{String(invoice.number).padStart(6, "0")}
+                    </td>
+                    <td className="py-2">
+                      {invoice.petName ?? "—"}
+                      {invoice.ownerName ? (
+                        <span className="block text-xs text-muted">{invoice.ownerName}</span>
+                      ) : null}
+                    </td>
+                    <td className="py-2">
+                      {invoice.paymentMethod ? METHOD_LABELS[invoice.paymentMethod] : "—"}
+                    </td>
+                    <td className="py-2 text-right font-medium">{money(invoice.totalCents)}</td>
+                    <td className="py-2">
+                      <span
+                        className={
+                          invoice.status === "void"
+                            ? "rounded-full bg-red-50 px-2 py-0.5 text-xs text-red-700"
+                            : invoice.status === "paid"
+                              ? "rounded-full bg-[#e8f8ee] px-2 py-0.5 text-xs text-[#1e8449]"
+                              : "rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-700"
+                        }
+                      >
+                        {STATUS_LABELS[invoice.status] ?? invoice.status}
+                      </span>
+                      {invoice.status === "void" && invoice.voidReason ? (
+                        <span className="block text-xs text-muted">{invoice.voidReason}</span>
+                      ) : null}
+                    </td>
+                    <td className="py-2 text-right">
+                      {canManage && invoice.status === "paid" ? (
+                        voiding === invoice.id ? (
+                          <span className="flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              className="text-xs font-semibold text-red-700 hover:underline"
+                              onClick={() => voidInvoice(invoice.id)}
+                              disabled={busy}
+                            >
+                              Confirmar
+                            </button>
+                            <button
+                              type="button"
+                              className="text-muted hover:text-ink"
+                              onClick={() => setVoiding(null)}
+                              aria-label="Cancelar anulación"
+                            >
+                              <X size={13} aria-hidden="true" />
+                            </button>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="text-xs text-muted hover:text-red-700"
+                            onClick={() => setVoiding(invoice.id)}
+                          >
+                            Anular
+                          </button>
+                        )
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* --- Resumen y arqueos --- */}
+      {report ? (
+        <section className="form-card">
+          <h2 className="font-semibold">Resumen del día</h2>
+          <div className="mt-3 grid gap-3 sm:grid-cols-4">
+            <div className="rounded-xl bg-[#f4f8f5] px-4 py-3">
+              <p className="text-xs uppercase tracking-wide text-muted">Cobrado</p>
+              <p className="mt-1 text-lg font-semibold">{money(report.totals.paidCents)}</p>
+            </div>
+            <div className="rounded-xl bg-[#f4f8f5] px-4 py-3">
+              <p className="text-xs uppercase tracking-wide text-muted">En efectivo</p>
+              <p className="mt-1 text-lg font-semibold">{money(report.totals.cashCents)}</p>
+            </div>
+            <div className="rounded-xl bg-[#f4f8f5] px-4 py-3">
+              <p className="text-xs uppercase tracking-wide text-muted">Anulado</p>
+              <p className="mt-1 text-lg font-semibold">{money(report.totals.voidedCents)}</p>
+            </div>
+            <div className="rounded-xl bg-[#f4f8f5] px-4 py-3">
+              <p className="text-xs uppercase tracking-wide text-muted">Comprobantes</p>
+              <p className="mt-1 text-lg font-semibold">{report.totals.invoiceCount}</p>
+            </div>
+          </div>
+
+          {Object.keys(report.totals.byMethod).length > 0 ? (
+            <p className="mt-3 text-sm text-muted">
+              Por método:{" "}
+              {Object.entries(report.totals.byMethod)
+                .map(([method, cents]) => `${METHOD_LABELS[method] ?? method} ${money(cents)}`)
+                .join(" · ")}
+            </p>
+          ) : null}
+
+          <h3 className="mt-5 font-semibold">Arqueos</h3>
+          {report.sessions.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">Sin turnos registrados ese día.</p>
+          ) : (
+            <ul className="mt-2 grid gap-2">
+              {report.sessions.map((session) => {
+                const diff = difference(session);
+                return (
+                  <li
+                    key={session.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#eef8f2] px-3 py-2 text-sm"
+                  >
+                    <span>
+                      {new Date(session.openedAt).toLocaleTimeString("es-PE", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                      {session.closedAt ? " → cerrado" : " → abierto"}
+                    </span>
+                    <span className="text-muted">
+                      Fondo {money(session.openingCents)}
+                      {session.expectedCents !== null ? ` · Esperado ${money(session.expectedCents)}` : ""}
+                      {session.countedCents !== null ? ` · Contado ${money(session.countedCents)}` : ""}
+                    </span>
+                    {diff !== null ? (
+                      <span
+                        className={
+                          diff === 0
+                            ? "flex items-center gap-1 font-semibold text-[#1e8449]"
+                            : "flex items-center gap-1 font-semibold text-amber-700"
+                        }
+                      >
+                        {diff === 0 ? (
+                          <CheckCircle2 size={14} aria-hidden="true" />
+                        ) : (
+                          <AlertTriangle size={14} aria-hidden="true" />
+                        )}
+                        {diff === 0 ? "Cuadra" : `Diferencia ${money(diff)}`}
+                      </span>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      ) : null}
     </div>
   );
 }

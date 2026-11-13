@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  closeCashSessionSchema,
   createClinicOwnerSchema,
   createClinicPetSchema,
+  createInvoiceSchema,
   createPrescriptionSchema,
   registerPatientSchema,
+  voidInvoiceSchema,
 } from "./clinic";
 
 const owner = {
@@ -184,5 +187,60 @@ describe("createPrescriptionSchema", () => {
         items: [{ ...item, durationDays: 400 }],
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("createInvoiceSchema", () => {
+  const line = { description: "Consulta general", quantity: 1, unitPriceCents: 5000 };
+
+  it("acepta un cobro en efectivo", () => {
+    expect(
+      createInvoiceSchema.safeParse({ lines: [line], paymentMethod: "efectivo" }).success,
+    ).toBe(true);
+  });
+
+  it("rechaza un cobro sin líneas", () => {
+    expect(
+      createInvoiceSchema.safeParse({ lines: [], paymentMethod: "efectivo" }).success,
+    ).toBe(false);
+  });
+
+  it("rechaza un método de pago inventado", () => {
+    expect(
+      createInvoiceSchema.safeParse({ lines: [line], paymentMethod: "bitcoin" }).success,
+    ).toBe(false);
+  });
+
+  it("rechaza cantidad cero o precio negativo", () => {
+    expect(
+      createInvoiceSchema.safeParse({
+        lines: [{ ...line, quantity: 0 }],
+        paymentMethod: "efectivo",
+      }).success,
+    ).toBe(false);
+    expect(
+      createInvoiceSchema.safeParse({
+        lines: [{ ...line, unitPriceCents: -100 }],
+        paymentMethod: "efectivo",
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("closeCashSessionSchema", () => {
+  it("acepta un monto contado", () => {
+    expect(closeCashSessionSchema.safeParse({ countedCents: 12000 }).success).toBe(true);
+  });
+
+  it("rechaza un monto negativo", () => {
+    expect(closeCashSessionSchema.safeParse({ countedCents: -1 }).success).toBe(false);
+  });
+});
+
+describe("voidInvoiceSchema", () => {
+  it("exige un motivo de anulación", () => {
+    expect(voidInvoiceSchema.safeParse({ reason: "" }).success).toBe(false);
+    expect(voidInvoiceSchema.safeParse({ reason: "ok" }).success).toBe(false);
+    expect(voidInvoiceSchema.safeParse({ reason: "Cobro duplicado" }).success).toBe(true);
   });
 });

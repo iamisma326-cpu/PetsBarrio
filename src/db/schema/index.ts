@@ -629,6 +629,94 @@ export const clinicServices = pgTable(
   ],
 );
 
+export const cashSessions = pgTable(
+  "cash_sessions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    openedByMemberId: uuid("opened_by_member_id")
+      .notNull()
+      .references(() => clinicMembers.id, { onDelete: "restrict" }),
+    closedByMemberId: uuid("closed_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "restrict",
+    }),
+    openingCents: integer("opening_cents").notNull().default(0),
+    // Arqueo: lo contado, lo esperado y la diferencia entre ambos.
+    countedCents: integer("counted_cents"),
+    expectedCents: integer("expected_cents"),
+    differenceCents: integer("difference_cents"),
+    notes: varchar("notes", { length: 600 }),
+    openedAt: timestamp("opened_at", { withTimezone: true }).notNull().defaultNow(),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (table) => [
+    check("cash_sessions_opening_not_negative", sql`${table.openingCents} >= 0`),
+    // La diferencia debe ser exactamente contado - esperado.
+    check(
+      "cash_sessions_difference_coherent",
+      sql`${table.differenceCents} IS NULL OR ${table.differenceCents} = ${table.countedCents} - ${table.expectedCents}`,
+    ),
+    index("cash_sessions_clinic_opened_idx").on(table.clinicId, table.openedAt),
+  ],
+);
+
+export const invoices = pgTable(
+  "invoices",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    series: varchar("series", { length: 8 }).notNull().default("B001"),
+    // Correlativo por clínica; el índice único impide que se repita.
+    number: integer("number").notNull(),
+    petId: uuid("pet_id").references(() => pets.id, { onDelete: "set null" }),
+    clinicOwnerId: uuid("clinic_owner_id").references(() => clinicOwners.id, {
+      onDelete: "set null",
+    }),
+    clientUserId: text("client_user_id"),
+    appointmentId: uuid("appointment_id").references(() => appointments.id, {
+      onDelete: "set null",
+    }),
+    cashSessionId: uuid("cash_session_id").references(() => cashSessions.id, {
+      onDelete: "set null",
+    }),
+    subtotalCents: integer("subtotal_cents").notNull().default(0),
+    discountCents: integer("discount_cents").notNull().default(0),
+    taxCents: integer("tax_cents").notNull().default(0),
+    totalCents: integer("total_cents").notNull().default(0),
+    paymentMethod: varchar("payment_method", { length: 24 }),
+    status: varchar("status", { length: 16 }).notNull().default("draft"),
+    issuedAt: timestamp("issued_at", { withTimezone: true }).notNull().defaultNow(),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidReason: varchar("void_reason", { length: 240 }),
+    createdByMemberId: uuid("created_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("invoices_number_positive", sql`${table.number} >= 1`),
+    // El total nunca se acepta del cliente: debe cuadrar con sus componentes.
+    check(
+      "invoices_total_coherent",
+      sql`${table.totalCents} = ${table.subtotalCents} - ${table.discountCents} + ${table.taxCents}`,
+    ),
+    check("invoices_status_valid", sql`${table.status} IN ('draft', 'paid', 'void')`),
+    uniqueIndex("invoices_clinic_series_number_unique").on(
+      table.clinicId,
+      table.series,
+      table.number,
+    ),
+    index("invoices_clinic_issued_idx").on(table.clinicId, table.issuedAt),
+    index("invoices_status_idx").on(table.clinicId, table.status),
+  ],
+);
+
 export const invoiceLines = pgTable(
   "invoice_lines",
   {
@@ -640,6 +728,7 @@ export const invoiceLines = pgTable(
     petId: uuid("pet_id").references(() => pets.id, { onDelete: "set null" }),
     clientUserId: text("client_user_id"),
     serviceId: uuid("service_id").references(() => clinicServices.id, { onDelete: "set null" }),
+    invoiceId: uuid("invoice_id").references(() => invoices.id, { onDelete: "cascade" }),
     description: varchar("description", { length: 200 }).notNull(),
     quantity: integer("quantity").notNull().default(1),
     unitPriceCents: integer("unit_price_cents").notNull(),
@@ -653,6 +742,7 @@ export const invoiceLines = pgTable(
   },
   (table) => [
     index("invoice_lines_clinic_issued_idx").on(table.clinicId, table.issuedOn),
+    index("invoice_lines_invoice_idx").on(table.invoiceId),
     check("invoice_lines_status_valid", sql`${table.status} IN ('pending', 'paid', 'void')`),
     check("invoice_lines_quantity_valid", sql`${table.quantity} > 0`),
     check("invoice_lines_price_not_negative", sql`${table.unitPriceCents} >= 0`),

@@ -135,6 +135,11 @@ export async function listUserClinics(userId: string): Promise<ClinicAccess[]> {
   }));
 }
 
+/** Cobrar y abrir/cerrar caja mueve dinero: solo administración. */
+export function canManageCash(role: ClinicRole): boolean {
+  return ADMIN_ROLES.includes(role);
+}
+
 export function canWriteClinicalRecords(role: ClinicRole): boolean {
   return CLINICAL_ROLES.includes(role);
 }

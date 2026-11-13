@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
+import { ClinicStamp, SignatureScribble } from "@/components/clinic/clinic-stamp";
 import { auth } from "@/lib/auth/server";
 import { getClinicAccess } from "@/lib/clinic/access";
 import { getPrescriptionDocument } from "@/lib/clinic/prescriptions";
@@ -157,15 +158,28 @@ export default async function PrescriptionPrintPage({
 
         <footer className="prescription-footer">
           <div className="prescription-signature">
+            {/* La rúbrica va sobre la línea: es una guía para firmar a mano,
+                no una firma digital con validez legal. */}
+            <SignatureScribble name={doc.prescribedByName} />
             <div className="prescription-signature-line" />
             <p className="prescription-value">{doc.prescribedByName}</p>
             <p className="prescription-label">
               Médico Veterinario{doc.licenseNumber ? ` · ${doc.licenseNumber}` : ""}
             </p>
           </div>
+
+          <div className="prescription-stamp-block">
+            <ClinicStamp
+              clinicName={doc.clinic.name}
+              city={doc.clinic.city}
+              licenseNumber={doc.licenseNumber}
+              createdAt={doc.createdAt}
+            />
+          </div>
+
           <p className="prescription-disclaimer">
             Esta receta fue emitida tras una evaluación clínica. No modifique la dosis sin
-            consultar a su médico veterinario.
+            consultar a su médico veterinario. Válida con la firma del profesional.
           </p>
         </footer>
       </article>

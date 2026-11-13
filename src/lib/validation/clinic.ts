@@ -334,3 +334,63 @@ export const COMMON_FREQUENCIES = [
 
 export type CreatePrescriptionInput = z.infer<typeof createPrescriptionSchema>;
 export type PrescriptionItemInput = z.infer<typeof prescriptionItemSchema>;
+
+// ---------------------------------------------------------------------------
+// Caja
+// ---------------------------------------------------------------------------
+
+/** Una línea del comprobante: servicio cobrado. */
+export const PAYMENT_METHOD_VALUES = [
+  "efectivo",
+  "tarjeta",
+  "yape",
+  "plin",
+  "transferencia",
+] as const;
+
+/** Una línea del comprobante: servicio cobrado. */
+export const invoiceLineInputSchema = z.object({
+  description: personNameField(200, "Describe qué se está cobrando."),
+  quantity: z.number().int().min(1, "La cantidad mínima es 1.").max(999),
+  unitPriceCents: z.number().int().min(0, "El precio no puede ser negativo.").max(100_000_00),
+});
+
+/**
+ * Cobro completo.
+ *
+ * El cliente envía líneas y descuento, nunca el total: el servidor lo
+ * calcula. La base además exige que el total cuadre, así que aunque hubiera
+ * un error en el cálculo no se guardaría un comprobante incoherente.
+ */
+export const createInvoiceSchema = z.object({
+  petId: z.string().uuid().optional(),
+  clinicOwnerId: z.string().uuid().optional(),
+  appointmentId: z.string().uuid().optional(),
+  lines: z
+    .array(invoiceLineInputSchema)
+    .min(1, "Agrega al menos un servicio al cobro.")
+    .max(50, "Un comprobante no puede tener más de 50 líneas."),
+  discountCents: z.number().int().min(0).max(100_000_00).default(0),
+  paymentMethod: z.enum(PAYMENT_METHOD_VALUES),
+});
+
+export const payInvoiceSchema = z.object({
+  paymentMethod: z.enum(PAYMENT_METHOD_VALUES),
+});
+
+export const voidInvoiceSchema = z.object({
+  reason: trimmed(240).min(4, "Explica por qué anulas el comprobante."),
+});
+
+export const openCashSessionSchema = z.object({
+  openingCents: z.number().int().min(0).max(10_000_00).default(0),
+  notes: trimmed(600).optional(),
+});
+
+export const closeCashSessionSchema = z.object({
+  countedCents: z.number().int().min(0, "Lo contado no puede ser negativo.").max(10_000_00),
+  notes: trimmed(600).optional(),
+});
+
+export type CreateInvoiceInput = z.infer<typeof createInvoiceSchema>;
+export type InvoiceLineInput = z.infer<typeof invoiceLineInputSchema>;

@@ -109,7 +109,8 @@ export function ClinicDirectory({ myPets }: { myPets: Pet[] }) {
     }
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  // Fecha en hora de Lima: con UTC, de noche ya es el día siguiente.
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(new Date());
 
   return (
     <div className="mt-6">
