@@ -511,6 +511,46 @@ export const appointments = pgTable(
   ],
 );
 
+export const clinicalAttachments = pgTable(
+  "clinical_attachments",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    clinicalEntryId: uuid("clinical_entry_id")
+      .notNull()
+      .references(() => clinicalEntries.id, { onDelete: "cascade" }),
+    petId: uuid("pet_id")
+      .notNull()
+      .references(() => pets.id, { onDelete: "cascade" }),
+    // Llave en Neon Object Storage; el archivo no vive en la base.
+    objectKey: varchar("object_key", { length: 400 }).notNull(),
+    fileName: varchar("file_name", { length: 200 }).notNull(),
+    mimeType: varchar("mime_type", { length: 120 }).notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    kind: varchar("kind", { length: 24 }).notNull().default("otro"),
+    caption: varchar("caption", { length: 400 }),
+    uploadedByMemberId: uuid("uploaded_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+    // Borrado lógico: un adjunto clínico se conserva para trazabilidad.
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    deletedByMemberId: uuid("deleted_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("clinical_attachments_kind_valid", sql`${table.kind} IN ('radiografia', 'analisis', 'foto', 'otro')`),
+    check("clinical_attachments_size_positive", sql`${table.sizeBytes} > 0`),
+    check("clinical_attachments_size_limit", sql`${table.sizeBytes} <= 10485760`),
+    uniqueIndex("clinical_attachments_object_key_unique").on(table.objectKey),
+    index("clinical_attachments_entry_idx").on(table.clinicalEntryId, table.createdAt),
+    index("clinical_attachments_pet_idx").on(table.clinicId, table.petId),
+  ],
+);
+
 export const prescriptions = pgTable(
   "prescriptions",
   {

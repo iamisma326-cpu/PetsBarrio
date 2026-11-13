@@ -113,6 +113,13 @@
       "when": 1794600400000,
       "tag": "0015_cash_module",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1794600500000,
+      "tag": "0016_clinical_attachments",
+      "breakpoints": true
     }
   ]
 }

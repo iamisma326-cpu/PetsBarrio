@@ -3,6 +3,7 @@
 import { FilePlus2, FileText, Loader2, ShieldCheck } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
+import { ClinicAttachments } from "./clinic-attachments";
 import { PrescriptionForm, PrescriptionList } from "./prescription-form";
 
 type Pet = {
@@ -252,6 +253,8 @@ export function ClinicPatientDetail({
             <PrescriptionList clinicId={clinicId} prescriptions={prescriptions} />
           </section>
         ) : null}
+
+        <ClinicAttachments clinicId={clinicId} petId={petId} canWrite={canWrite} />
 
         {showPrescriptionForm ? (
           <PrescriptionForm

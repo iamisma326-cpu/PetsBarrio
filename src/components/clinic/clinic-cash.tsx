@@ -101,6 +101,11 @@ export function ClinicCash({ clinicId, canManage }: { clinicId: string; canManag
   const [showCharge, setShowCharge] = useState(false);
   const [closing, setClosing] = useState(false);
   const [voiding, setVoiding] = useState<string | null>(null);
+  // Un comprobante puede tener varias líneas: consulta + vacuna + antipulgas
+  // en una sola boleta, como en el mostrador real.
+  const [lines, setLines] = useState<{ key: string; description: string; quantity: string; price: string }[]>([
+    { key: "l1", description: "", quantity: "1", price: "" },
+  ]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -215,18 +220,28 @@ export function ClinicCash({ clinicId, canManage }: { clinicId: string; canManag
     setBusy(true);
     setError("");
 
+    // Las líneas vacías se descartan: si alguien dejó una fila de más, no debe
+    // bloquear el cobro ni mandar un servicio sin descripción.
+    const cleanLines = lines
+      .filter((line) => line.description.trim() !== "" && line.price.trim() !== "")
+      .map((line) => ({
+        description: line.description.trim(),
+        quantity: Math.max(1, Number(line.quantity) || 1),
+        unitPriceCents: solesToCents(line.price),
+      }));
+
+    if (cleanLines.length === 0) {
+      setError("Agrega al menos un servicio con descripción y precio.");
+      setBusy(false);
+      return;
+    }
+
     try {
       const response = await fetch(`/api/clinics/${clinicId}/invoices`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          lines: [
-            {
-              description: String(form.get("description") ?? ""),
-              quantity: Number(form.get("quantity") ?? 1),
-              unitPriceCents: solesToCents(String(form.get("price") ?? "0")),
-            },
-          ],
+          lines: cleanLines,
           discountCents: solesToCents(String(form.get("discount") ?? "0")),
           paymentMethod: String(form.get("paymentMethod") ?? "efectivo"),
         }),
@@ -237,6 +252,7 @@ export function ClinicCash({ clinicId, canManage }: { clinicId: string; canManag
         return;
       }
       formEl.reset();
+      setLines([{ key: "l1", description: "", quantity: "1", price: "" }]);
       setShowCharge(false);
       setMessage(`Comprobante ${result.series}-${String(result.number).padStart(6, "0")} emitido.`);
       await load();
@@ -407,25 +423,107 @@ export function ClinicCash({ clinicId, canManage }: { clinicId: string; canManag
 
         {showCharge ? (
           <form className="mt-4 grid gap-3 rounded-xl bg-[#f4f8f5] p-4" onSubmit={charge}>
-            <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
-              <label className="block">
-                <span className="field-label">Servicio</span>
-                <input
-                  name="description"
-                  required
-                  maxLength={200}
-                  className="field-control"
-                  placeholder="Consulta general"
-                />
-              </label>
-              <label className="block">
-                <span className="field-label">Cantidad</span>
-                <input name="quantity" type="number" min="1" defaultValue="1" className="field-control" />
-              </label>
-              <label className="block">
-                <span className="field-label">Precio (S/)</span>
-                <input name="price" required className="field-control" placeholder="50.00" />
-              </label>
+            <div className="grid gap-2">
+              <div className="flex items-center justify-between">
+                <span className="field-label">Servicios cobrados</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLines((current) => [
+                      ...current,
+                      {
+                        key: Math.random().toString(36).slice(2),
+                        description: "",
+                        quantity: "1",
+                        price: "",
+                      },
+                    ])
+                  }
+                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1e8449] hover:underline"
+                >
+                  <Plus size={14} aria-hidden="true" />
+                  Agregar servicio
+                </button>
+              </div>
+
+              {lines.map((line, index) => (
+                <div key={line.key} className="grid gap-2 sm:grid-cols-[2fr_1fr_1fr_auto]">
+                  <input
+                    aria-label={`Servicio ${index + 1}`}
+                    maxLength={200}
+                    className="field-control"
+                    placeholder={index === 0 ? "Consulta general" : "Vacuna antirrábica"}
+                    value={line.description}
+                    onChange={(event) => {
+                      // El valor se lee aqui y no dentro del updater: cuando
+                      // React ejecuta el updater, el evento ya se reciclo y
+                      // currentTarget vale null.
+                      const value = event.currentTarget.value;
+                      setLines((current) =>
+                        current.map((item) =>
+                          item.key === line.key ? { ...item, description: value } : item,
+                        ),
+                      );
+                    }}
+                  />
+                  <input
+                    aria-label={`Cantidad ${index + 1}`}
+                    type="number"
+                    min="1"
+                    className="field-control"
+                    value={line.quantity}
+                    onChange={(event) => {
+                      const value = event.currentTarget.value;
+                      setLines((current) =>
+                        current.map((item) =>
+                          item.key === line.key ? { ...item, quantity: value } : item,
+                        ),
+                      );
+                    }}
+                  />
+                  <input
+                    aria-label={`Precio ${index + 1}`}
+                    className="field-control"
+                    placeholder="50.00"
+                    value={line.price}
+                    onChange={(event) => {
+                      const value = event.currentTarget.value;
+                      setLines((current) =>
+                        current.map((item) =>
+                          item.key === line.key ? { ...item, price: value } : item,
+                        ),
+                      );
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLines((current) =>
+                        current.length === 1 ? current : current.filter((item) => item.key !== line.key),
+                      )
+                    }
+                    disabled={lines.length === 1}
+                    className="text-muted hover:text-red-600 disabled:opacity-30"
+                    aria-label={`Quitar servicio ${index + 1}`}
+                  >
+                    <X size={15} aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
+
+              {/* Total calculado en vivo, antes de cobrar. */}
+              <p className="text-sm text-muted">
+                Subtotal:{" "}
+                <strong className="text-ink">
+                  {money(
+                    lines.reduce(
+                      (sum, line) =>
+                        sum + (Number(line.quantity) || 0) * solesToCents(line.price),
+                      0,
+                    ),
+                  )}
+                </strong>
+              </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="block">
