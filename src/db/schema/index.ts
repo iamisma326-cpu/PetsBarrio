@@ -501,6 +501,17 @@ export const appointments = pgTable(
     scheduledFor: timestamp("scheduled_for", { withTimezone: true }).notNull(),
     durationMinutes: integer("duration_minutes").notNull().default(30),
     status: varchar("status", { length: 20 }).notNull().default("requested"),
+    /**
+     * Momento en que el paciente llegó a la clínica.
+     *
+     * No es un `status` nuevo a propósito: `status` describe el ciclo de la
+     * cita (pedida, confirmada, atendida), y "está en la sala" es otra cosa
+     * que ocurre dentro de ese ciclo. Mezclarlos obligaría a reescribir
+     * todas las transiciones existentes.
+     */
+    checkedInAt: timestamp("checked_in_at", { withTimezone: true }),
+    /** Cuando el veterinario empezó la atención. */
+    startedAt: timestamp("started_at", { withTimezone: true }),
     requestedByUserId: text("requested_by_user_id").notNull(),
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
     completedAt: timestamp("completed_at", { withTimezone: true }),
@@ -511,6 +522,7 @@ export const appointments = pgTable(
   },
   (table) => [
     index("appointments_clinic_scheduled_idx").on(table.clinicId, table.scheduledFor),
+    index("appointments_clinic_waiting_idx").on(table.clinicId, table.checkedInAt),
     index("appointments_client_scheduled_idx").on(table.clientUserId, table.scheduledFor),
     check(
       "appointments_status_valid",

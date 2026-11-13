@@ -13,6 +13,9 @@ type Tab = { segment: string; label: string; adminOnly?: boolean };
 
 const TABS: Tab[] = [
   { segment: "", label: "Resumen" },
+  // Sala va antes de Citas: en recepción es la pantalla que se deja abierta
+  // todo el día, mientras que Citas se usa para agendar.
+  { segment: "/sala", label: "Sala" },
   { segment: "/citas", label: "Citas" },
   { segment: "/pacientes", label: "Pacientes" },
   // Vacunas va junto a Pacientes: es trabajo clínico del día (a quién le
