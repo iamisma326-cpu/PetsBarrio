@@ -100,6 +100,7 @@ export async function PATCH(request: Request, { params }: RouteContext<"/api/cli
   if (data.description !== undefined) patch.description = data.description || null;
   if (data.isPublished !== undefined) patch.isPublished = data.isPublished;
   if (data.acceptedWalkIns !== undefined) patch.acceptedWalkIns = data.acceptedWalkIns;
+  if (data.hotelCages !== undefined) patch.hotelCages = data.hotelCages;
 
   await db.update(clinics).set(patch).where(eq(clinics.id, clinicId));
 

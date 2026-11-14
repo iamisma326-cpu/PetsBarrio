@@ -18,6 +18,7 @@ type Clinic = {
   description: string | null;
   isPublished: boolean;
   acceptedWalkIns: boolean;
+  hotelCages: number;
 };
 
 type Member = {
@@ -139,6 +140,9 @@ export function ClinicSettings({ clinicId, canAdminister, person }: ClinicSettin
           description: String(form.get("description") ?? ""),
           isPublished: form.get("isPublished") === "on",
           acceptedWalkIns: form.get("acceptedWalkIns") === "on",
+          // El input llega como texto; el schema lo exige entero. Un campo
+          // vacío vale 0, que significa "sin cupo configurado".
+          hotelCages: Math.max(0, Math.trunc(Number(form.get("hotelCages") ?? 0)) || 0),
         }),
       });
       const result = await response.json();
@@ -303,6 +307,24 @@ export function ClinicSettings({ clinicId, canAdminister, person }: ClinicSettin
             Aceptamos pacientes sin cita
           </label>
         </div>
+
+        <label className="block">
+          <span className="field-label">Jaulas de hotel</span>
+          <input
+            name="hotelCages"
+            type="number"
+            min={0}
+            max={200}
+            step={1}
+            defaultValue={clinic.hotelCages ?? 0}
+            className="field-control"
+            disabled={!canAdminister}
+          />
+          <span className="mt-1 block text-xs text-muted">
+            Cuántas mascotas pueden quedarse a la vez. Deja 0 si no quieres que el
+            sistema avise cuando el hotel se llene.
+          </span>
+        </label>
 
         {canAdminister ? (
           <button type="submit" className="button button-primary w-fit" disabled={busy === "clinic"}>

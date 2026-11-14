@@ -50,6 +50,9 @@ export const updateClinicSchema = z.object({
   description: trimmed(600).optional(),
   isPublished: z.boolean().optional(),
   acceptedWalkIns: z.boolean().optional(),
+  // 0 = sin configurar (no se avisa de excesos). Se pone un tope alto para
+  // que un 0 de más no genere un número absurdo de jaulas.
+  hotelCages: z.number().int().min(0, "El número de jaulas no puede ser negativo.").max(200).optional(),
 });
 
 export const clinicRoleSchema = z.enum(["owner", "vet", "assistant", "reception"]);

@@ -25,7 +25,7 @@ import {
 import { todayInLima } from "@/lib/clinic/batch-format";
 import { composeDisplayName } from "@/lib/identity/names";
 
-import { MOTIVO_LABEL, montoDescuento, validarDescuento } from "./operations";
+import { MOTIVO_LABEL, choquesGrooming, montoDescuento, validarDescuento } from "./operations";
 import { debeTerminar, siguienteEstado, type EstadoCampania } from "./campaigns";
 import { formatRecordCode, siguienteNumero } from "./record-code";
 
@@ -188,6 +188,14 @@ export type Stay = {
   specifications: string | null;
   notes: string | null;
   entries: { id: string; registeredAt: string; body: string; photoUrl: string | null }[];
+  /**
+   * Otras estancias de grooming que se solapan con esta.
+   *
+   * Se calcula en el servidor, sobre el mismo rango que la lista: hacerlo en
+   * el cliente ignoraría las estancias que quedaron fuera del recorte y el
+   * aviso mentiría. Un choque no impide guardar, solo se muestra.
+   */
+  overlaps: { id: string; petName: string; startsAt: string }[];
 };
 
 export async function listStays(clinicId: string, kind?: string): Promise<Stay[]> {
@@ -265,10 +273,38 @@ export async function listStays(clinicId: string, kind?: string): Promise<Stay[]
           body: e.body,
           photoUrl: e.photoUrl,
         })),
+      // Se rellena abajo, cuando ya se conocen todas las estancias: un choque
+      // solo se ve comparando contra las demás, no contra la fila sola.
+      overlaps: [],
     });
   }
 
+  const choques = choquesGrooming(
+    resultado.map((s) => ({
+      id: s.id,
+      petName: s.petName,
+      kind: s.kind,
+      status: s.status,
+      startsAt: s.startsAt,
+      endsAt: s.endsAt,
+    })),
+  );
+  const porId = new Map(
+    choques.map((c) => [c.id, c.con.map((o) => ({ id: o.id, petName: o.petName, startsAt: o.desde }))]),
+  );
+  for (const stay of resultado) stay.overlaps = porId.get(stay.id) ?? [];
+
   return resultado;
+}
+
+/** Jaulas configuradas para el hotel. 0 = sin configurar. */
+export async function getHotelCages(clinicId: string): Promise<number> {
+  const [row] = await db
+    .select({ hotelCages: clinics.hotelCages })
+    .from(clinics)
+    .where(eq(clinics.id, clinicId))
+    .limit(1);
+  return row?.hotelCages ?? 0;
 }
 
 export async function createStay(input: {

@@ -414,6 +414,15 @@ export const clinics = pgTable(
     logoObjectKey: varchar("logo_object_key", { length: 300 }),
     isPublished: boolean("is_published").notNull().default(false),
     acceptedWalkIns: boolean("accepted_walk_ins").notNull().default(true),
+    /**
+     * Jaulas disponibles para el hotel.
+     *
+     * 0 significa "no configurado" y no se avisa de excesos: una clínica que
+     * no dijo cuántas jaulas tiene no debe ver un error inventado. Se guarda
+     * en la clínica y no en una tabla de jaulas porque aquí no se asigna una
+     * jaula concreta a cada perro, solo se cuenta cuántos caben a la vez.
+     */
+    hotelCages: integer("hotel_cages").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -421,6 +430,7 @@ export const clinics = pgTable(
     index("clinics_published_city_idx").on(table.isPublished, table.city),
     check("clinics_slug_not_blank", sql`char_length(btrim(${table.slug})) > 0`),
     check("clinics_name_not_blank", sql`char_length(btrim(${table.name})) > 0`),
+    check("clinics_hotel_cages_valid", sql`${table.hotelCages} >= 0`),
   ],
 );
 

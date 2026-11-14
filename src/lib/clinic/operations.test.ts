@@ -4,17 +4,25 @@ import {
   DURACION_MINUTOS,
   canQuoteTransition,
   canStayTransition,
+  choquesGrooming,
   cotizacionVencida,
   estadoEfectivo,
   fechaValidez,
   finEstimado,
+  hotelPasadoDeCupo,
+  horasDelDia,
+  jaulasLibres,
   montoDescuento,
   nochesHotel,
+  picoHotel,
   quoteTotals,
+  semanaDe,
   stayNoticeFor,
+  turnoDeHora,
   validarDescuento,
   VALIDEZ_DIAS,
   type DescuentoAplicable,
+  type EstanciaParaChoque,
 } from "./operations";
 import { buildStayMessage } from "./share-message";
 
@@ -344,5 +352,171 @@ describe("buildStayMessage", () => {
     });
     expect(texto).toContain("Luna");
     expect(texto).toContain("Huellitas");
+  });
+});
+
+// ── Calendario de grooming y hotel ────────────────────────────────────────
+//
+// Lo que puede salir mal aquí es responder "sí hay cupo" cuando no lo hay: el
+// mostrador promete una hora y el tutor aparece sin sitio. Por eso se prueba
+// el solapamiento y el pico de jaulas, no el pintado.
+
+const estancia = (over: Partial<EstanciaParaChoque> = {}): EstanciaParaChoque => ({
+  id: "e1",
+  petName: "Rocky",
+  kind: "grooming",
+  status: "pendiente",
+  startsAt: "2026-03-10T15:00:00.000Z",
+  endsAt: null,
+  ...over,
+});
+
+describe("horasDelDia", () => {
+  it("cubre los dos turnos sin solaparse", () => {
+    const horas = horasDelDia().map((h) => h.hora);
+    expect(horas).toContain(8);
+    expect(horas).toContain(12);
+    expect(horas).toContain(15);
+    expect(horas).toContain(18);
+    // El mediodía no se ofrece: es el corte entre mañana y tarde.
+    expect(horas).not.toContain(13);
+    expect(horas).not.toContain(14);
+    expect(horas).not.toContain(19);
+  });
+
+  it("asigna cada hora a su turno", () => {
+    expect(turnoDeHora(9)).toBe("manana");
+    expect(turnoDeHora(16)).toBe("tarde");
+    expect(turnoDeHora(14)).toBeNull();
+    expect(turnoDeHora(21)).toBeNull();
+  });
+});
+
+describe("semanaDe", () => {
+  it("devuelve de lunes a domingo", () => {
+    const dias = semanaDe("2026-03-11"); // miércoles
+    expect(dias).toHaveLength(7);
+    expect(dias[0]).toBe("2026-03-09");
+    expect(dias[6]).toBe("2026-03-15");
+  });
+
+  it("un domingo pertenece a la semana que empieza el lunes anterior", () => {
+    const dias = semanaDe("2026-03-15"); // domingo
+    expect(dias[0]).toBe("2026-03-09");
+    expect(dias[6]).toBe("2026-03-15");
+  });
+
+  it("devuelve lista vacía con fecha inválida en vez de romper la pantalla", () => {
+    expect(semanaDe("no-es-fecha")).toEqual([]);
+  });
+});
+
+describe("choquesGrooming", () => {
+  it("dos servicios a la misma hora se cruzan", () => {
+    const choques = choquesGrooming([
+      estancia({ id: "a", petName: "Rocky", startsAt: "2026-03-10T15:00:00.000Z" }),
+      estancia({ id: "b", petName: "Luna", startsAt: "2026-03-10T15:30:00.000Z" }),
+    ]);
+    expect(choques.find((c) => c.id === "a")?.con.map((c) => c.petName)).toEqual(["Luna"]);
+    expect(choques.find((c) => c.id === "b")?.con.map((c) => c.petName)).toEqual(["Rocky"]);
+  });
+
+  it("usar la duración estimada detecta un choque que el fin vacío escondería", () => {
+    // 10:00 + 90 min termina 11:30, así que las 11:00 chocan.
+    const choques = choquesGrooming([
+      estancia({ id: "a", startsAt: "2026-03-10T10:00:00.000Z" }),
+      estancia({ id: "b", petName: "Luna", startsAt: "2026-03-10T11:00:00.000Z" }),
+    ]);
+    expect(choques.find((c) => c.id === "a")?.con).toHaveLength(1);
+  });
+
+  it("no inventa choque entre servicios separados", () => {
+    const choques = choquesGrooming([
+      estancia({ id: "a", startsAt: "2026-03-10T08:00:00.000Z" }),
+      estancia({ id: "b", petName: "Luna", startsAt: "2026-03-10T16:00:00.000Z" }),
+    ]);
+    expect(choques.every((c) => c.con.length === 0)).toBe(true);
+  });
+
+  it("un servicio cancelado deja libre su hora", () => {
+    const choques = choquesGrooming([
+      estancia({ id: "a", startsAt: "2026-03-10T10:00:00.000Z" }),
+      estancia({ id: "b", petName: "Luna", status: "cancelado", startsAt: "2026-03-10T10:00:00.000Z" }),
+    ]);
+    expect(choques.find((c) => c.id === "a")?.con).toHaveLength(0);
+  });
+
+  it("ignora el hotel: solo compite el grooming por el mismo turno", () => {
+    const choques = choquesGrooming([
+      estancia({ id: "a", startsAt: "2026-03-10T10:00:00.000Z" }),
+      estancia({ id: "b", kind: "hotel", startsAt: "2026-03-10T10:00:00.000Z" }),
+    ]);
+    expect(choques).toHaveLength(1);
+    expect(choques[0].con).toHaveLength(0);
+  });
+});
+
+describe("picoHotel", () => {
+  it("cuenta dos perros que coinciden, aunque hayan entrado días distintos", () => {
+    const { pico } = picoHotel(
+      [
+        estancia({ id: "a", kind: "hotel", startsAt: "2026-03-09T15:00:00.000Z", endsAt: "2026-03-12T15:00:00.000Z" }),
+        estancia({ id: "b", kind: "hotel", startsAt: "2026-03-10T15:00:00.000Z", endsAt: "2026-03-11T15:00:00.000Z" }),
+      ],
+      "2026-03-09",
+      "2026-03-15",
+    );
+    expect(pico).toBe(2);
+  });
+
+  it("dos estancias que no se tocan no suman ocupación", () => {
+    const { pico } = picoHotel(
+      [
+        estancia({ id: "a", kind: "hotel", startsAt: "2026-03-09T15:00:00.000Z", endsAt: "2026-03-10T15:00:00.000Z" }),
+        estancia({ id: "b", kind: "hotel", startsAt: "2026-03-13T15:00:00.000Z", endsAt: "2026-03-14T15:00:00.000Z" }),
+      ],
+      "2026-03-09",
+      "2026-03-15",
+    );
+    expect(pico).toBe(1);
+  });
+});
+
+describe("hotelPasadoDeCupo", () => {
+  const dosPerros = [
+    estancia({ id: "a", kind: "hotel", startsAt: "2026-03-10T15:00:00.000Z", endsAt: "2026-03-12T15:00:00.000Z" }),
+    estancia({ id: "b", kind: "hotel", startsAt: "2026-03-10T15:00:00.000Z", endsAt: "2026-03-11T15:00:00.000Z" }),
+  ];
+
+  it("avisa cuando hay más perros que jaulas", () => {
+    const r = hotelPasadoDeCupo(dosPerros, 1, "2026-03-10", "2026-03-12");
+    expect(r.excedido).toBe(true);
+    expect(r.pico).toBe(2);
+  });
+
+  it("no avisa con jaulas suficientes", () => {
+    expect(hotelPasadoDeCupo(dosPerros, 2, "2026-03-10", "2026-03-12").excedido).toBe(false);
+  });
+
+  it("con cupo 0 (sin configurar) nunca avisa", () => {
+    expect(hotelPasadoDeCupo(dosPerros, 0, "2026-03-10", "2026-03-12").excedido).toBe(false);
+  });
+});
+
+describe("jaulasLibres", () => {
+  it("devuelve las que quedan en el peor día", () => {
+    const dosPerros = [
+      estancia({ id: "a", kind: "hotel", startsAt: "2026-03-10T15:00:00.000Z", endsAt: "2026-03-12T15:00:00.000Z" }),
+      estancia({ id: "b", kind: "hotel", startsAt: "2026-03-10T15:00:00.000Z", endsAt: "2026-03-11T15:00:00.000Z" }),
+    ];
+    expect(jaulasLibres(dosPerros, 5, "2026-03-10", "2026-03-12")).toBe(3);
+  });
+
+  it("nunca baja de cero aunque se pase del cupo", () => {
+    const dosPerros = [
+      estancia({ id: "a", kind: "hotel", startsAt: "2026-03-10T15:00:00.000Z", endsAt: "2026-03-12T15:00:00.000Z" }),
+      estancia({ id: "b", kind: "hotel", startsAt: "2026-03-10T15:00:00.000Z", endsAt: "2026-03-12T15:00:00.000Z" }),
+    ];
+    expect(jaulasLibres(dosPerros, 1, "2026-03-10", "2026-03-12")).toBe(0);
   });
 });

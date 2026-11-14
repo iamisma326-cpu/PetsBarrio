@@ -7,6 +7,7 @@ import {
   addStayEntry,
   createStay,
   listStays,
+  getHotelCages,
   setStayStatus,
 } from "@/lib/clinic/operations-server";
 
@@ -50,7 +51,13 @@ export async function GET(
   }
 
   const kind = new URL(request.url).searchParams.get("kind") ?? undefined;
-  return NextResponse.json({ stays: await listStays(clinicId, kind ?? undefined) });
+  // El cupo viaja con la lista para que la pantalla no tenga que pedirlo en
+  // otra llamada ni duplicar la consulta de estancias.
+  const [stays, hotelCages] = await Promise.all([
+    listStays(clinicId, kind ?? undefined),
+    getHotelCages(clinicId),
+  ]);
+  return NextResponse.json({ stays, hotelCages });
 }
 
 export async function POST(

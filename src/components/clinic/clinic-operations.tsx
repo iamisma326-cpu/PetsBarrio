@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { todayInLima } from "@/lib/clinic/batch-format";
 
 import { CampaignsPanel } from "./clinic-campaigns";
+import { StayCalendar } from "./stay-calendar";
 import {
   MOTIVO_LABEL,
   QUOTE_STATUS_LABEL,
@@ -16,6 +17,7 @@ import {
   canStayTransition,
   estadoEfectivo,
   quoteTotals,
+  semanaDe,
   stayNoticeFor,
   validarDescuento,
   type QuoteStatus,
@@ -53,6 +55,8 @@ type Stay = {
   priceCents: number;
   specifications: string | null;
   entries: { id: string; registeredAt: string; body: string }[];
+  /** Estancias de grooming que se solapan con esta, ya calculadas en el servidor. */
+  overlaps?: { id: string; petName: string; startsAt: string }[];
 };
 
 type Discount = {
@@ -91,8 +95,11 @@ export function ClinicOperations({
 
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [stays, setStays] = useState<Stay[]>([]);
+  const [hotelCages, setHotelCages] = useState(0);
   const [discounts, setDiscounts] = useState<Discount[]>([]);
   const [mascotas, setMascotas] = useState<Mascota[]>([]);
+  /** Lunes de la semana que se está viendo en el calendario. */
+  const [semana, setSemana] = useState(() => semanaDe(todayInLima())[0] ?? todayInLima());
 
   const [abrirForm, setAbrirForm] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -111,6 +118,7 @@ export function ClinicOperations({
       ]);
       setQuotes(q.quotes ?? []);
       setStays(s.stays ?? []);
+      setHotelCages(typeof s.hotelCages === "number" ? s.hotelCages : 0);
       setDiscounts(d.discounts ?? []);
       setMascotas(p.patients ?? p.pets ?? []);
     } catch {
@@ -364,6 +372,14 @@ export function ClinicOperations({
 
           {pestaña === "grooming" || pestaña === "hotel" ? (
             <div className="space-y-2">
+              <StayCalendar
+                kind={pestaña === "grooming" ? "grooming" : "hotel"}
+                estancias={stays}
+                hotelCages={hotelCages}
+                semana={semana}
+                onCambiarSemana={setSemana}
+              />
+
               {(pestaña === "grooming" ? grooming : hotel).length === 0 ? (
                 <p className="text-sm text-slate-500">
                   {pestaña === "grooming"
@@ -400,6 +416,15 @@ export function ClinicOperations({
 
                       {s.specifications ? (
                         <p className="mt-2 text-sm text-slate-600">{s.specifications}</p>
+                      ) : null}
+
+                      {/* Un solapamiento se avisa pero no impide trabajar:
+                          el cálculo viene del servidor, sobre el mismo rango
+                          que la lista, para no inventar choques. */}
+                      {s.overlaps && s.overlaps.length > 0 ? (
+                        <p className="mt-2 rounded-lg bg-[#fff7e6] px-2.5 py-1.5 text-xs text-[#8a5a00]">
+                          Se cruza con {s.overlaps.map((o) => o.petName).join(", ")}.
+                        </p>
                       ) : null}
 
                       {s.entries.length > 0 ? (

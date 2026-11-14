@@ -6,12 +6,13 @@ import { db } from "@/db/client";
 import { clinicOwners, clinicPatients, people, pets } from "@/db/schema";
 import { composeDisplayName } from "@/lib/identity/names";
 
-export type OwnerPet = {
-  id: string;
-  name: string;
-  speciesCode: string;
-  archived: boolean;
-};
+import { agruparMascotasPorTutor, ownerPhoneE164, type OwnerPet } from "./owners-shape";
+
+// Se reexporta para que la pantalla siga importando de `owners` y no tenga que
+// saber que el cálculo vive en otro archivo (que existe solo para poder
+// probarlo sin `server-only`).
+export { agruparMascotasPorTutor, ownerPhoneE164 };
+export type { OwnerPet };
 
 export type OwnerSummary = {
   id: string;
@@ -32,16 +33,6 @@ export type OwnerSummary = {
   /** Mascotas vinculadas a través de `clinic_patients`. */
   pets: OwnerPet[];
 };
-
-/** Teléfono en formato `wa.me` (`51` + dígitos) o null. */
-export function ownerPhoneE164(
-  countryCode: string | null,
-  national: string | null,
-): string | null {
-  const digits = (national ?? "").replace(/\D/g, "");
-  if (!digits) return null;
-  return `${countryCode || "51"}${digits}`;
-}
 
 /**
  * Tutores de la clínica con sus mascotas.
@@ -113,18 +104,7 @@ export async function listOwners(
     )
     .orderBy(pets.name);
 
-  const petsByOwner = new Map<string, OwnerPet[]>();
-  for (const pet of petRows) {
-    if (!pet.ownerId) continue;
-    const list = petsByOwner.get(pet.ownerId) ?? [];
-    list.push({
-      id: pet.id,
-      name: pet.name,
-      speciesCode: pet.speciesCode,
-      archived: pet.archivedAt !== null,
-    });
-    petsByOwner.set(pet.ownerId, list);
-  }
+  const petsByOwner = agruparMascotasPorTutor(petRows);
 
   return rows.map((row) => {
     const displayName =

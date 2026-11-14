@@ -293,3 +293,195 @@ export const STAY_NOTICE_LABEL: Record<StayNoticeKind, string> = {
   lista: "Avisar que está listo",
   cancelada: "Avisar cancelación",
 };
+
+// ── Calendario de grooming y hotel ────────────────────────────────────────
+
+/**
+ * Turnos con los que se agenda en el mostrador.
+ *
+ * La clínica agenda por hora dentro de dos bloques: mañana y tarde. Se
+ * declaran aquí —y no se leen de la base— porque son la forma en que se
+ * pregunta "¿tengo cupo el sábado a las 10?" en recepción, y una clínica con
+ * un horario raro sigue funcionando con el bloque más cercano.
+ */
+export const TURNOS = {
+  manana: { label: "Mañana", desde: 8, hasta: 13 },
+  tarde: { label: "Tarde", desde: 15, hasta: 19 },
+} as const;
+
+export type Turno = keyof typeof TURNOS;
+
+/** Horas en punto del día que se pueden ofrecer, con su turno. */
+export function horasDelDia(): { hora: number; turno: Turno }[] {
+  const horas: { hora: number; turno: Turno }[] = [];
+  for (const [turno, rango] of Object.entries(TURNOS) as [Turno, { desde: number; hasta: number }][]) {
+    for (let h = rango.desde; h < rango.hasta; h += 1) horas.push({ hora: h, turno });
+  }
+  return horas;
+}
+
+/** A qué turno pertenece una hora del día, o null si cae fuera de ambos. */
+export function turnoDeHora(hora: number): Turno | null {
+  for (const [turno, rango] of Object.entries(TURNOS) as [Turno, { desde: number; hasta: number }][]) {
+    if (hora >= rango.desde && hora < rango.hasta) return turno;
+  }
+  return null;
+}
+
+/**
+ * Lunes a domingo de la semana que contiene `fecha`.
+ *
+ * Se devuelven fechas `YYYY-MM-DD` y no objetos `Date` para que la comparación
+ * en el render no dependa de la zona horaria del servidor.
+ */
+export function semanaDe(fecha: string): string[] {
+  const base = new Date(`${fecha.slice(0, 10)}T12:00:00.000Z`);
+  if (Number.isNaN(base.getTime())) return [];
+  // getUTCDay: 0 es domingo. Se retrocede al lunes de esa semana.
+  const dia = base.getUTCDay();
+  const offsetLunes = dia === 0 ? 6 : dia - 1;
+  const lunes = new Date(base.getTime() - offsetLunes * 86_400_000);
+  return Array.from({ length: 7 }, (_, i) =>
+    new Date(lunes.getTime() + i * 86_400_000).toISOString().slice(0, 10),
+  );
+}
+
+/** Estancia mínima para detectar choques: lo que se necesita de cada fila. */
+export type EstanciaParaChoque = {
+  id: string;
+  petName: string;
+  kind: string;
+  status: string;
+  startsAt: string;
+  endsAt: string | null;
+};
+
+/** Rango ocupado por una estancia de grooming, con duración estimada si no hay fin. */
+function rangoOcupado(estancia: EstanciaParaChoque): { desde: number; hasta: number } | null {
+  const desde = new Date(estancia.startsAt).getTime();
+  if (Number.isNaN(desde)) return null;
+  const finExplicito = estancia.endsAt ? new Date(estancia.endsAt).getTime() : NaN;
+  if (!Number.isNaN(finExplicito) && finExplicito > desde) {
+    return { desde, hasta: finExplicito };
+  }
+  const estimado = finEstimado(
+    estancia.startsAt,
+    estancia.kind === "hotel" ? "hotel" : "grooming",
+  );
+  if (!estimado) return null;
+  return { desde, hasta: new Date(estimado).getTime() };
+}
+
+/**
+ * Estancias de grooming que se solapan en el tiempo.
+ *
+ * Se calcula sobre TODAS las estancias del rango pedido, no sobre la lista
+ * recortada que pinta la pantalla: un choque contra una estancia que quedó
+ * fuera del recorte sería un aviso falso, y al revés, uno se perdería.
+ *
+ * Un choque NO bloquea: se avisa y se deja guardar. En el mostrador conviene
+ * poder anotar dos servicios aunque se solapen (hay dos peluqueros, o uno de
+ * ellos llega tarde) más que impedir el registro y perder la reserva.
+ *
+ * Se omiten las canceladas: sus horas quedaron libres.
+ */
+export function choquesGrooming(
+  estancias: EstanciaParaChoque[],
+): { id: string; petName: string; con: { id: string; petName: string; desde: string }[] }[] {
+  const activas = estancias.filter(
+    (e) => e.kind === "grooming" && e.status !== "cancelado" && e.status !== "completado",
+  );
+  const rangos = activas
+    .map((e) => ({ estancia: e, rango: rangoOcupado(e) }))
+    .filter((x): x is { estancia: EstanciaParaChoque; rango: { desde: number; hasta: number } } =>
+      x.rango !== null,
+    );
+
+  return rangos.map(({ estancia, rango }) => ({
+    id: estancia.id,
+    petName: estancia.petName,
+    con: rangos
+      .filter(
+        (otro) =>
+          otro.estancia.id !== estancia.id &&
+          otro.rango.desde < rango.hasta &&
+          otro.rango.hasta > rango.desde,
+      )
+      .sort((a, b) => a.rango.desde - b.rango.desde)
+      .map((otro) => ({
+        id: otro.estancia.id,
+        petName: otro.estancia.petName,
+        desde: otro.estancia.startsAt,
+      })),
+  }));
+}
+
+/**
+ * Máximo de estancias de hotel simultáneas en un rango de fechas.
+ *
+ * El cupo no se guarda por reserva sino que se cuenta el pico: con 3 jaulas,
+ * dos perros que entran el lunes y salen el miércoles ocupan 2, y el tercero
+ * que entra el martes ocupa la última. Comparar entradas sueltas diría que
+ * sobra sitio cuando no lo hay.
+ */
+export function picoHotel(
+  estancias: EstanciaParaChoque[],
+  desde: string,
+  hasta: string,
+): { pico: number; diaPico: string | null } {
+  const inicio = new Date(`${desde.slice(0, 10)}T00:00:00.000Z`).getTime();
+  const fin = new Date(`${hasta.slice(0, 10)}T00:00:00.000Z`).getTime();
+  if (Number.isNaN(inicio) || Number.isNaN(fin) || fin < inicio) {
+    return { pico: 0, diaPico: null };
+  }
+
+  const rangos = estancias
+    .filter((e) => e.kind === "hotel" && e.status !== "cancelado")
+    .map((e) => rangoOcupado(e))
+    .filter((r): r is { desde: number; hasta: number } => r !== null);
+
+  let pico = 0;
+  let diaPico: string | null = null;
+  for (let t = inicio; t <= fin; t += 86_400_000) {
+    // Una noche cuenta si abarca ese día; la salida al mediodía sigue
+    // ocupando la jaula esa mañana, por eso el fin no se excluye.
+    const ocupadas = rangos.filter((r) => r.desde <= t && r.hasta >= t).length;
+    if (ocupadas > pico) {
+      pico = ocupadas;
+      diaPico = new Date(t).toISOString().slice(0, 10);
+    }
+  }
+  return { pico, diaPico };
+}
+
+/**
+ * ¿Se pasa del cupo de jaulas?
+ *
+ * `cupo` 0 significa "no configurado": no se avisa de nada, porque una
+ * clínica que no dijo cuántas jaulas tiene no debe ver errores inventados.
+ */
+export function hotelPasadoDeCupo(
+  estancias: EstanciaParaChoque[],
+  cupo: number,
+  desde: string,
+  hasta: string,
+): { excedido: boolean; pico: number; diaPico: string | null; cupo: number } {
+  const { pico, diaPico } = picoHotel(estancias, desde, hasta);
+  return {
+    excedido: cupo > 0 && pico > cupo,
+    pico,
+    diaPico,
+    cupo,
+  };
+}
+
+/** Cuántas jaulas quedan libres como mínimo en el rango. */
+export function jaulasLibres(
+  estancias: EstanciaParaChoque[],
+  cupo: number,
+  desde: string,
+  hasta: string,
+): number {
+  if (cupo <= 0) return 0;
+  return Math.max(0, cupo - picoHotel(estancias, desde, hasta).pico);
+}
