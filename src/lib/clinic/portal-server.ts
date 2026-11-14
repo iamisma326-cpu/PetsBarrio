@@ -84,7 +84,11 @@ export async function createPortalLink(input: {
     });
   });
 
-  const base = process.env.NEXT_PUBLIC_APP_URL ?? "https://petsbarrio.vercel.app";
+  // Misma variable que el resto de enlaces compartidos (`APP_URL`). Antes
+  // leía `NEXT_PUBLIC_APP_URL`, que nadie define: el enlace salía siempre
+  // apuntando a producción incluso en local, así que al probar se mandaba al
+  // tutor a la web real con un token de la base de desarrollo.
+  const base = process.env.APP_URL ?? "https://petsbarrio.vercel.app";
   const url = `${base.replace(/\/$/, "")}/h/${token}`;
 
   return {
