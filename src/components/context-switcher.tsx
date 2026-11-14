@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, ChevronDown, PawPrint } from "lucide-react";
+import { Building2, ChevronDown, PawPrint, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -13,8 +13,17 @@ export type SwitcherVariant = "invite" | "menu";
  * Decide qué mostrar en el header según el contexto del usuario.
  * - Tutor sin clínicas: solo una invitación (un menú de un solo ítem sería ruido).
  * - Cualquier otro caso: el menú de espacios.
+ *
+ * Un administrador de plataforma siempre ve el menú aunque no tenga clínicas:
+ * si no, caería en la invitación y el acceso a `/admin` no aparecería en
+ * ningún sitio, que es justo lo que dejaba el panel inalcanzable.
  */
-export function resolveSwitcherVariant(mode: "tutor" | "clinic", clinics: ClinicOption[]): SwitcherVariant {
+export function resolveSwitcherVariant(
+  mode: "tutor" | "clinic",
+  clinics: ClinicOption[],
+  esAdmin = false,
+): SwitcherVariant {
+  if (esAdmin) return "menu";
   return mode === "tutor" && clinics.length === 0 ? "invite" : "menu";
 }
 
@@ -26,10 +35,12 @@ export function ContextSwitcher({
   mode,
   clinics,
   currentClinicId,
+  esAdmin = false,
 }: {
   mode: "tutor" | "clinic";
   clinics: ClinicOption[];
   currentClinicId?: string;
+  esAdmin?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -54,7 +65,7 @@ export function ContextSwitcher({
   const hasClinics = clinics.length > 0;
   const current = clinics.find((clinic) => clinic.clinicId === currentClinicId);
 
-  if (resolveSwitcherVariant(mode, clinics) === "invite") {
+  if (resolveSwitcherVariant(mode, clinics, esAdmin) === "invite") {
     return (
       <Link className="dashboard-header-button" href="/clinica">
         <Building2 size={15} aria-hidden="true" />
@@ -125,6 +136,23 @@ export function ContextSwitcher({
               </button>
             );
           })}
+
+          {esAdmin ? (
+            <Link
+              className="context-switcher-item"
+              role="menuitem"
+              href="/admin"
+              onClick={() => setOpen(false)}
+            >
+              <ShieldCheck size={15} aria-hidden="true" />
+              <span className="min-w-0">
+                <span className="context-switcher-item-title block truncate">
+                  Administración
+                </span>
+                <span className="context-switcher-item-note">Panel de la plataforma</span>
+              </span>
+            </Link>
+          ) : null}
 
           <Link className="context-switcher-footer" href="/clinica" onClick={() => setOpen(false)}>
             {hasClinics ? "Gestionar clínicas" : "Registrar una clínica"}

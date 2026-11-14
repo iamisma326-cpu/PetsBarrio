@@ -9,6 +9,7 @@ import { ClinicHeader } from "@/components/clinic/clinic-header";
 import { ClinicStatusGate } from "@/components/clinic/clinic-status-gate";
 import { auth } from "@/lib/auth/server";
 import { getClinicAccess, listUserClinics } from "@/lib/clinic/access";
+import { esAdminActual } from "@/lib/platform/admin-server";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,10 @@ export default async function ClinicPage({ params }: PageProps<"/clinica/[clinic
   }
 
   const userClinics = await listUserClinics(session.user.id);
+  // Igual que en `/dashboard`: el dueño de la plataforma también puede ser
+  // veterinario, y necesita una vía de vuelta a `/admin` desde el panel de la
+  // clínica sin cerrar sesión ni recordar la URL.
+  const { ok: esAdmin } = await esAdminActual();
 
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(new Date());
   const startOfDay = new Date(`${today}T00:00:00-05:00`);
@@ -107,6 +112,7 @@ export default async function ClinicPage({ params }: PageProps<"/clinica/[clinic
         clinicName={access.clinicName}
         role={access.role}
         clinics={userClinics}
+        esAdmin={esAdmin}
       />
       <section className="page-shell pb-16 pt-5 sm:pt-10">
         <div>

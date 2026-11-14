@@ -8,7 +8,15 @@ import { useState } from "react";
 import { ContextSwitcher, type ClinicOption } from "@/components/context-switcher";
 import { authClient } from "@/lib/auth/client";
 
-export function DashboardHeader({ name, clinics = [] }: { name: string; clinics?: ClinicOption[] }) {
+export function DashboardHeader({
+  name,
+  clinics = [],
+  esAdmin = false,
+}: {
+  name: string;
+  clinics?: ClinicOption[];
+  esAdmin?: boolean;
+}) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
 
@@ -34,7 +42,7 @@ export function DashboardHeader({ name, clinics = [] }: { name: string; clinics?
         </Link>
         <div className="dashboard-header-actions">
           <span className="dashboard-user-name">{name}</span>
-          <ContextSwitcher mode="tutor" clinics={clinics} />
+          <ContextSwitcher mode="tutor" clinics={clinics} esAdmin={esAdmin} />
           <Link className="dashboard-header-button" href="/dashboard/mensajes" aria-label="Mensajes">
             <MessageCircle size={15} aria-hidden="true" />
             <span className="hidden sm:inline">Mensajes</span>

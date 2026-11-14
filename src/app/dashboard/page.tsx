@@ -8,6 +8,7 @@ import { LivePets } from "@/components/live-pets";
 import { NewPetLink } from "@/components/new-pet-link";
 import { auth } from "@/lib/auth/server";
 import { listUserClinics } from "@/lib/clinic/access";
+import { esAdminActual } from "@/lib/platform/admin-server";
 import { loadLivePets } from "@/lib/realtime/pets";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +18,10 @@ export default async function DashboardPage() {
   if (!session?.user) redirect("/auth/sign-in");
 
   const userClinics = await listUserClinics(session.user.id);
+  // Se consulta para que un administrador de la plataforma tenga por dónde
+  // llegar a `/admin`: sin este flag su portal de tutor no ofrecía ninguna
+  // entrada y el panel quedaba inalcanzable salvo escribiendo la URL.
+  const { ok: esAdmin } = await esAdminActual();
 
   const { initialData, sealedQuery } = await loadLivePets(session.user.id);
   const realtimeUrl = process.env.NEON_REALTIME_URL;
@@ -27,6 +32,7 @@ export default async function DashboardPage() {
       <DashboardHeader
         name={session.user.name || session.user.email || "Tutor"}
         clinics={userClinics}
+        esAdmin={esAdmin}
       />
       <section className="page-shell pb-16 pt-5 sm:pt-10">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">

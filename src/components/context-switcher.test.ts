@@ -29,4 +29,18 @@ describe("resolveSwitcherVariant", () => {
   it("no rompe si el modo clínica llega sin clínicas cargadas", () => {
     expect(resolveSwitcherVariant("clinic", [])).toBe("menu");
   });
+
+  it("muestra el menú a un administrador aunque no tenga clínicas", () => {
+    // Sin esto el admin caía en la invitación y el acceso a /admin no
+    // aparecía en ningún sitio.
+    expect(resolveSwitcherVariant("tutor", [], true)).toBe("menu");
+  });
+
+  it("muestra el menú a un administrador dentro del modo clínica", () => {
+    expect(resolveSwitcherVariant("clinic", [sanBorja], true)).toBe("menu");
+  });
+
+  it("no cambia nada para quien no es administrador", () => {
+    expect(resolveSwitcherVariant("tutor", [], false)).toBe("invite");
+  });
 });

@@ -63,11 +63,13 @@ export function ClinicHeader({
   clinicName,
   role,
   clinics = [],
+  esAdmin = false,
 }: {
   clinicId: string;
   clinicName: string;
   role: string;
   clinics?: ClinicOption[];
+  esAdmin?: boolean;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -97,7 +99,12 @@ export function ClinicHeader({
           </Link>
           <div className="dashboard-header-actions">
             <span className="hidden text-xs text-muted sm:inline">{ROLE_LABELS[role] ?? role}</span>
-            <ContextSwitcher mode="clinic" clinics={clinics} currentClinicId={clinicId} />
+            <ContextSwitcher
+              mode="clinic"
+              clinics={clinics}
+              currentClinicId={clinicId}
+              esAdmin={esAdmin}
+            />
             <button
               className="dashboard-header-button"
               onClick={signOut}
