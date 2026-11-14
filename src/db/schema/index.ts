@@ -805,6 +805,66 @@ export const internamientoSignos = pgTable(
  * resultado.
  */
 /**
+ * Defunción de una mascota.
+ *
+ * `pets.lifeStatus` dice que está fallecida; esta tabla dice cuándo, dónde,
+ * por qué y quién lo autorizó. Un estado sin ese respaldo no sirve para
+ * emitir una constancia ni para responder a un reclamo.
+ */
+export const petDeaths = pgTable(
+  "pet_deaths",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    petId: uuid("pet_id")
+      .notNull()
+      .references(() => pets.id, { onDelete: "cascade" }),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    place: varchar("place", { length: 20 }).notNull(),
+    placeDetail: varchar("place_detail", { length: 200 }),
+    cause: varchar("cause", { length: 300 }),
+    veterinarianMemberId: uuid("veterinarian_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+    witnessName: varchar("witness_name", { length: 160 }),
+    // Se guarda la URL del documento firmado, no el binario, para no cargar la
+    // base con imágenes.
+    authorizationStatus: varchar("authorization_status", { length: 16 })
+      .notNull()
+      .default("pendiente"),
+    authorizationUrl: varchar("authorization_url", { length: 600 }),
+    authorizationAt: timestamp("authorization_at", { withTimezone: true }),
+    comments: varchar("comments", { length: 1000 }),
+    createdByMemberId: uuid("created_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("pet_deaths_pet_idx").on(table.clinicId, table.petId, table.occurredAt),
+    // Una mascota muere una vez; dos registros contaminan los reportes.
+    uniqueIndex("pet_deaths_unique_per_pet").on(table.petId),
+    check(
+      "pet_deaths_place_valid",
+      sql`${table.place} IN ('clinica', 'domicilio', 'calle', 'otro')`,
+    ),
+    check(
+      "pet_deaths_authorization_valid",
+      sql`${table.authorizationStatus} IN ('pendiente', 'firmada', 'rechazada')`,
+    ),
+    // Una autorización firmada sin fecha no permite reconstruir cuándo se
+    // firmó, que es justo lo que se pide cuando hay un reclamo.
+    check(
+      "pet_deaths_authorization_coherent",
+      sql`${table.authorizationStatus} <> 'firmada' OR ${table.authorizationAt} IS NOT NULL`,
+    ),
+  ],
+);
+
+/**
  * Triaje: cómo llegó el paciente, antes de que lo vea el veterinario.
  *
  * Va aparte de `clinicalEntries` porque un triaje existe aunque no llegue a
@@ -1167,6 +1227,13 @@ export const clinicalEntries = pgTable(
       .references(() => clinicMembers.id, { onDelete: "restrict" }),
     entryType: varchar("entry_type", { length: 24 }).notNull(),
     title: varchar("title", { length: 160 }).notNull(),
+    // Campos propios de un control: son los que distinguen una revisión
+    // posterior de una consulta nueva.
+    controlReason: varchar("control_reason", { length: 300 }),
+    detailedAnamnesis: varchar("detailed_anamnesis", { length: 2000 }),
+    examsRequested: varchar("exams_requested", { length: 1000 }),
+    /** Atención previa que este control revisa. */
+    previousEntryId: uuid("previous_entry_id"),
     body: varchar("body", { length: 4000 }).notNull(),
     weightKg: numeric("weight_kg", { precision: 5, scale: 2 }),
     temperatureC: numeric("temperature_c", { precision: 4, scale: 1 }),
@@ -1188,7 +1255,7 @@ export const clinicalEntries = pgTable(
     index("clinical_entries_clinic_created_idx").on(table.clinicId, table.createdAt),
     check(
       "clinical_entries_type_valid",
-      sql`${table.entryType} IN ('consulta', 'vacunacion', 'desparasitacion', 'cirugia', 'estetica', 'nota', 'laboratorio')`,
+      sql`${table.entryType} IN ('consulta', 'control', 'vacunacion', 'desparasitacion', 'cirugia', 'estetica', 'nota', 'laboratorio')`,
     ),
     check("clinical_entries_title_not_blank", sql`char_length(btrim(${table.title})) > 0`),
     check("clinical_entries_body_not_blank", sql`char_length(btrim(${table.body})) > 0`),

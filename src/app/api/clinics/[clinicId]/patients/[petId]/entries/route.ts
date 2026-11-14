@@ -154,6 +154,10 @@ export async function POST(
       diagnosis: data.diagnosis || null,
       treatment: data.treatment || null,
       followUpOn: data.followUpOn || null,
+      controlReason: data.controlReason || null,
+      detailedAnamnesis: data.detailedAnamnesis || null,
+      examsRequested: data.examsRequested || null,
+      previousEntryId: data.previousEntryId || null,
     })
     .returning({ id: clinicalEntries.id });
 

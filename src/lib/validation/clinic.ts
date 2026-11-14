@@ -152,6 +152,7 @@ export const clinicalPlanLineSchema = z.object({
 export const createClinicalEntrySchema = z.object({
   entryType: z.enum([
     "consulta",
+    "control",
     "vacunacion",
     "desparasitacion",
     "cirugia",
@@ -167,6 +168,15 @@ export const createClinicalEntrySchema = z.object({
   respiratoryRateRpm: z.number().int().min(4).max(240).optional(),
   diagnosis: trimmed(1000).optional(),
   treatment: trimmed(1000).optional(),
+  /**
+   * Campos propios de un control: distinguen una revisión posterior de una
+   * consulta nueva. Solo tienen sentido con `entryType: "control"`, pero no se
+   * exige la condición aquí para no romper ediciones parciales.
+   */
+  controlReason: trimmed(300).optional(),
+  detailedAnamnesis: trimmed(2000).optional(),
+  examsRequested: trimmed(1000).optional(),
+  previousEntryId: z.string().uuid().optional(),
   /**
    * Plan de tratamiento como líneas.
    *
