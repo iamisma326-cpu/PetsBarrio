@@ -272,6 +272,9 @@ export async function POST(
             description: line.description,
             quantity: line.quantity,
             unitPriceCents: line.unitPriceCents,
+            // Se guarda el servicio de origen: es lo que permite reconstruir
+            // después qué línea era un servicio, aunque el catálogo cambie.
+            serviceId: line.serviceId ?? null,
             productId: line.productId ?? null,
             // Se guarda el origen en vez de deducirlo al leer: el catálogo
             // puede cambiar después y la boleta ya emitida no debe cambiar de

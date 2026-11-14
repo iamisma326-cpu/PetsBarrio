@@ -1944,6 +1944,13 @@ export const invoiceLines = pgTable(
     description: varchar("description", { length: 200 }).notNull(),
     quantity: integer("quantity").notNull().default(1),
     unitPriceCents: integer("unit_price_cents").notNull(),
+    /**
+     * Origen de la línea: servicio, producto o manual. Se guarda en vez de
+     * deducirlo al leer porque el catálogo puede cambiar después y una boleta
+     * ya emitida no debe cambiar de significado. Es lo que permite que un
+     * descuento de "solo servicios" no toque los productos.
+     */
+    lineKind: varchar("line_kind", { length: 12 }).notNull().default("otro"),
     // 'draft' y no 'pending': la cabecera del comprobante usa 'draft' para el
     // pendiente, y tener dos nombres para lo mismo hacía fallar la emisión.
     status: varchar("status", { length: 16 }).notNull().default("draft"),
