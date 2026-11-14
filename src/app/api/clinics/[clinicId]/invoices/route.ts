@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 
+import { and, eq } from "drizzle-orm";
+
 import { db } from "@/db/client";
-import { invoiceLines, invoices } from "@/db/schema";
+import { discounts, invoiceLines, invoices } from "@/db/schema";
 import { auth } from "@/lib/auth/server";
 import { canManageCash, getClinicAccess } from "@/lib/clinic/access";
 import {
@@ -13,6 +15,7 @@ import {
 } from "@/lib/clinic/cash";
 import { isShareFilter, type ShareFilter } from "@/lib/clinic/share-read";
 import { discountStockForInvoice, findProductForClinic } from "@/lib/clinic/inventory";
+import { baseDelDescuento, clasificarLinea } from "@/lib/clinic/discount-scope";
 import { consumirDescuento, resolverDescuento } from "@/lib/clinic/operations-server";
 import { todayInLima } from "@/lib/clinic/batch-format";
 import { createInvoiceSchema } from "@/lib/validation/clinic";
@@ -132,17 +135,50 @@ export async function POST(
   let discountId: string | null = null;
 
   if (input.data.discountCode) {
-    const alcance: "servicios" | "productos" | "mixto" = "mixto";
+    // El descuento se calcula sobre la parte del carrito que le corresponde,
+    // no sobre el total: un cupón de consultas no debe descontar la vacuna que
+    // se vendió con ella. La base y el alcance salen de las líneas reales.
+    const preparado = input.data.lines.map((line) => ({
+      kind: clasificarLinea(line),
+      quantity: line.quantity,
+      unitPriceCents: line.unitPriceCents,
+    }));
+
+    const [fila] = await db
+      .select({ scope: discounts.scope })
+      .from(discounts)
+      .where(
+        and(
+          eq(discounts.clinicId, clinicId),
+          eq(discounts.code, input.data.discountCode.trim().toUpperCase()),
+        ),
+      )
+      .limit(1);
+
+    // Si el código no existe se deja que `resolverDescuento` responda con su
+    // mensaje, que es el que el cajero necesita leer.
+    const base = baseDelDescuento(
+      preparado,
+      (fila?.scope as "todo" | "servicios" | "productos" | undefined) ?? "todo",
+    );
+
     const resuelto = await resolverDescuento({
       clinicId,
       code: input.data.discountCode,
-      subtotalCents,
-      alcance,
+      subtotalCents: base.baseAplicableCents,
+      alcance: base.alcance,
       hoy: todayInLima(),
     });
 
     if (!resuelto.ok) {
       return NextResponse.json({ error: resuelto.error }, { status: 400 });
+    }
+
+    if (base.baseAplicableCents === 0) {
+      return NextResponse.json(
+        { error: "Ese descuento no aplica a lo que se está cobrando." },
+        { status: 400 },
+      );
     }
 
     discountCents = resuelto.montoCents;
@@ -237,6 +273,10 @@ export async function POST(
             quantity: line.quantity,
             unitPriceCents: line.unitPriceCents,
             productId: line.productId ?? null,
+            // Se guarda el origen en vez de deducirlo al leer: el catálogo
+            // puede cambiar después y la boleta ya emitida no debe cambiar de
+            // significado.
+            lineKind: clasificarLinea(line),
             status: willPayNow ? ("paid" as const) : ("draft" as const),
             issuedOn: new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(
               new Date(),

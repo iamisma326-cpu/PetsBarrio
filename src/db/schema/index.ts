@@ -1138,6 +1138,49 @@ export const campaignRecipients = pgTable(
   ],
 );
 
+
+// ── Portal del tutor ─────────────────────────────────────────────────────
+
+/**
+ * Enlace al historial clínico de una mascota.
+ *
+ * Se guarda el hash del token y nunca el token: quien lea la tabla no puede
+ * reconstruir los enlaces que ya circulan por WhatsApp.
+ */
+export const recordPortalLinks = pgTable(
+  "record_portal_links",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    petId: uuid("pet_id")
+      .notNull()
+      .references(() => pets.id, { onDelete: "cascade" }),
+    tokenHash: varchar("token_hash", { length: 128 }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /**
+     * El veterinario decide qué se comparte. Por defecto solo lo clínico: el
+     * tutor es dueño de la mascota, no de las cifras del negocio.
+     */
+    includeBilling: boolean("include_billing").notNull().default(false),
+    createdByMemberId: uuid("created_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    accessCount: integer("access_count").notNull().default(0),
+    lastAccessAt: timestamp("last_access_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("record_portal_links_active_unique")
+      .on(table.clinicId, table.petId)
+      .where(sql`${table.revokedAt} IS NULL`),
+    index("record_portal_links_token_idx").on(table.tokenHash),
+    check("record_portal_links_hash_valid", sql`length(${table.tokenHash}) >= 32`),
+  ],
+);
+
 /**
  * Defunción de una mascota.
  *

@@ -423,6 +423,12 @@ export const invoiceLineInputSchema = z.object({
   unitPriceCents: z.number().int().min(0, "El precio no puede ser negativo.").max(100_000_00),
   // Si la línea es un producto del inventario, se descuenta stock al cobrar.
   productId: z.string().uuid().optional(),
+  /**
+   * Servicio del catálogo que origina la línea. No se usa para cobrar nada
+   * (el precio viene en `unitPriceCents`), sino para saber si la línea es un
+   * servicio y poder aplicar un descuento de "solo servicios".
+   */
+  serviceId: z.string().uuid().optional(),
 });
 
 /**

@@ -8,6 +8,7 @@ import { ClinicLab } from "./clinic-lab";
 import { ConsultationCharges } from "./consultation-charges";
 import { ClinicTimeline } from "./clinic-timeline";
 import { ClinicWeightChart } from "./clinic-weight-chart";
+import { PatientPortal } from "./patient-portal";
 import { PrescriptionForm, PrescriptionList } from "./prescription-form";
 
 type Pet = {
@@ -264,6 +265,8 @@ export function ClinicPatientDetail({
             </div>
           ) : null}
         </div>
+
+        <PatientPortal clinicId={clinicId} petId={pet.id} ownerPhone={ownerPhone} />
 
         {prescriptions.length > 0 ? (
           <section className="form-card mt-4">
