@@ -235,6 +235,8 @@ export const pets = pgTable(
      * notas para saber qué pasó.
      */
     lifeStatus: varchar("life_status", { length: 12 }).notNull().default("active"),
+    /** Código legible que se dicta en el mostrador: HC-000123. */
+    recordCode: varchar("record_code", { length: 20 }),
     allergies: varchar("allergies", { length: 500 }),
     medicalConditions: varchar("medical_conditions", { length: 500 }),
     notes: varchar("notes", { length: 500 }),
@@ -402,6 +404,11 @@ export const clinics = pgTable(
     email: varchar("email", { length: 160 }),
     address: varchar("address", { length: 240 }),
     district: varchar("district", { length: 100 }),
+    // Provincia y departamento completan el ubigeo que piden los comprobantes;
+    // `city` solo no basta para emitirlos.
+    province: varchar("province", { length: 80 }),
+    department: varchar("department", { length: 80 }),
+    openingHours: varchar("opening_hours", { length: 200 }),
     city: varchar("city", { length: 100 }).notNull().default("Lima"),
     description: varchar("description", { length: 600 }),
     logoObjectKey: varchar("logo_object_key", { length: 300 }),
@@ -804,6 +811,333 @@ export const internamientoSignos = pgTable(
  * veterinario pide "hemograma + bioquímica" en el mismo envío y espera un solo
  * resultado.
  */
+// ── Proveedores y compras ────────────────────────────────────────────────
+
+/**
+ * Proveedor de insumos.
+ *
+ * El inventario no cuadra sin esto: hoy el stock entra sin saber a quién se le
+ * compró ni a qué costo, así que no se puede calcular margen ni reclamar una
+ * factura.
+ */
+export const suppliers = pgTable(
+  "suppliers",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 160 }).notNull(),
+    ruc: varchar("ruc", { length: 11 }),
+    phone: varchar("phone", { length: 30 }),
+    email: varchar("email", { length: 160 }),
+    address: varchar("address", { length: 300 }),
+    notes: varchar("notes", { length: 500 }),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("suppliers_clinic_idx").on(table.clinicId, table.name),
+    check("suppliers_name_valid", sql`length(btrim(${table.name})) >= 2`),
+  ],
+);
+
+/** Compra a proveedor: el documento que respalda el ingreso de stock. */
+export const purchases = pgTable(
+  "purchases",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    supplierId: uuid("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
+    documentType: varchar("document_type", { length: 16 }).notNull().default("boleta"),
+    documentNumber: varchar("document_number", { length: 40 }),
+    purchasedOn: date("purchased_on", { mode: "string" }).notNull(),
+    totalCents: integer("total_cents").notNull().default(0),
+    notes: varchar("notes", { length: 500 }),
+    createdByMemberId: uuid("created_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("purchases_clinic_day_idx").on(table.clinicId, table.purchasedOn),
+    check(
+      "purchases_document_type_valid",
+      sql`${table.documentType} IN ('boleta', 'factura', 'nota_venta', 'otro')`,
+    ),
+    check("purchases_total_valid", sql`${table.totalCents} >= 0`),
+  ],
+);
+
+export const purchaseLines = pgTable(
+  "purchase_lines",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    purchaseId: uuid("purchase_id")
+      .notNull()
+      .references(() => purchases.id, { onDelete: "cascade" }),
+    productId: uuid("product_id").references(() => clinicProducts.id, { onDelete: "set null" }),
+    description: varchar("description", { length: 200 }).notNull(),
+    quantity: numeric("quantity", { precision: 10, scale: 2 }).notNull(),
+    unitCostCents: integer("unit_cost_cents").notNull(),
+    batchCode: varchar("batch_code", { length: 60 }),
+    expiresOn: date("expires_on", { mode: "string" }),
+  },
+  (table) => [
+    index("purchase_lines_purchase_idx").on(table.purchaseId),
+    check("purchase_lines_quantity_valid", sql`${table.quantity} > 0`),
+    check("purchase_lines_cost_valid", sql`${table.unitCostCents} >= 0`),
+  ],
+);
+
+// ── Cotizaciones ─────────────────────────────────────────────────────────
+
+/**
+ * Cotización (precuenta).
+ *
+ * No es una boleta sin pagar: no descuenta stock, no tiene número de
+ * comprobante y caduca. Meterla en `invoices` obligaría a filtrar cada
+ * consulta de caja y a limpiar restos que nunca se cobraron.
+ */
+export const quotes = pgTable(
+  "quotes",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    petId: uuid("pet_id").references(() => pets.id, { onDelete: "set null" }),
+    ownerName: varchar("owner_name", { length: 160 }),
+    ownerPhone: varchar("owner_phone", { length: 30 }),
+    title: varchar("title", { length: 200 }).notNull(),
+    status: varchar("status", { length: 16 }).notNull().default("borrador"),
+    validUntil: date("valid_until", { mode: "string" }),
+    notes: varchar("notes", { length: 1000 }),
+    convertedInvoiceId: uuid("converted_invoice_id"),
+    createdByMemberId: uuid("created_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("quotes_clinic_idx").on(table.clinicId, table.status, table.createdAt),
+    check(
+      "quotes_status_valid",
+      sql`${table.status} IN ('borrador', 'enviada', 'aceptada', 'rechazada', 'vencida', 'convertida')`,
+    ),
+    check("quotes_title_valid", sql`length(btrim(${table.title})) >= 2`),
+  ],
+);
+
+export const quoteLines = pgTable(
+  "quote_lines",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    quoteId: uuid("quote_id")
+      .notNull()
+      .references(() => quotes.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+    description: varchar("description", { length: 200 }).notNull(),
+    quantity: numeric("quantity", { precision: 10, scale: 2 }).notNull().default("1"),
+    unitPriceCents: integer("unit_price_cents").notNull().default(0),
+    serviceId: uuid("service_id").references(() => clinicServices.id, { onDelete: "set null" }),
+    productId: uuid("product_id").references(() => clinicProducts.id, { onDelete: "set null" }),
+  },
+  (table) => [
+    index("quote_lines_quote_idx").on(table.quoteId, table.position),
+    check("quote_lines_quantity_valid", sql`${table.quantity} > 0`),
+    check("quote_lines_price_valid", sql`${table.unitPriceCents} >= 0`),
+  ],
+);
+
+// ── Grooming y hotel ─────────────────────────────────────────────────────
+
+/**
+ * Estancia de grooming o hotel.
+ *
+ * Comparten tabla porque el flujo es el mismo (entra, se atiende, se cobra) y
+ * lo único que cambia es la duración y qué se registra durante la estancia.
+ */
+export const stays = pgTable(
+  "stays",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    petId: uuid("pet_id")
+      .notNull()
+      .references(() => pets.id, { onDelete: "cascade" }),
+    kind: varchar("kind", { length: 16 }).notNull(),
+    status: varchar("status", { length: 16 }).notNull().default("pendiente"),
+    serviceId: uuid("service_id").references(() => clinicServices.id, { onDelete: "set null" }),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    priceCents: integer("price_cents").notNull().default(0),
+    assignedMemberId: uuid("assigned_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+    // Texto libre porque el catálogo real es enorme y cada clínica lo escribe a
+    // su manera.
+    specifications: varchar("specifications", { length: 1000 }),
+    notes: varchar("notes", { length: 1000 }),
+    createdByMemberId: uuid("created_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("stays_clinic_day_idx").on(table.clinicId, table.kind, table.startsAt),
+    check("stays_kind_valid", sql`${table.kind} IN ('grooming', 'hotel')`),
+    check(
+      "stays_status_valid",
+      sql`${table.status} IN ('pendiente', 'en_proceso', 'completado', 'cancelado')`,
+    ),
+    check("stays_price_valid", sql`${table.priceCents} >= 0`),
+    // Un servicio terminado sin hora de fin no permite saber cuánto duró ni
+    // cuándo se puede entregar al paciente.
+    check(
+      "stays_finish_coherent",
+      sql`${table.status} <> 'completado' OR ${table.endsAt} IS NOT NULL`,
+    ),
+  ],
+);
+
+/** Diario de la estancia: notas y fotos del avance. */
+export const stayEntries = pgTable(
+  "stay_entries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    stayId: uuid("stay_id")
+      .notNull()
+      .references(() => stays.id, { onDelete: "cascade" }),
+    registeredAt: timestamp("registered_at", { withTimezone: true }).notNull().defaultNow(),
+    body: varchar("body", { length: 1000 }).notNull(),
+    photoUrl: varchar("photo_url", { length: 600 }),
+    createdByMemberId: uuid("created_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+  },
+  (table) => [
+    index("stay_entries_stay_idx").on(table.stayId, table.registeredAt),
+    check("stay_entries_body_valid", sql`length(btrim(${table.body})) >= 2`),
+  ],
+);
+
+// ── Descuentos ───────────────────────────────────────────────────────────
+
+/**
+ * Descuento con código y vigencia.
+ *
+ * Sin código y vigencia no se pueden aplicar descuentos sin que alguien los
+ * invente en caja. El tope de usos evita que una promo se agote en un día.
+ */
+export const discounts = pgTable(
+  "discounts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    code: varchar("code", { length: 40 }).notNull(),
+    label: varchar("label", { length: 160 }).notNull(),
+    kind: varchar("kind", { length: 12 }).notNull(),
+    // Porcentaje en puntos base (1000 = 10%) o monto fijo en céntimos. Se
+    // guardan en la misma columna porque nunca se usan las dos a la vez.
+    value: integer("value").notNull(),
+    scope: varchar("scope", { length: 16 }).notNull().default("todo"),
+    validFrom: date("valid_from", { mode: "string" }),
+    validUntil: date("valid_until", { mode: "string" }),
+    maxUses: integer("max_uses"),
+    usedCount: integer("used_count").notNull().default(0),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("discounts_code_unique").on(table.clinicId, table.code),
+    check("discounts_kind_valid", sql`${table.kind} IN ('porcentaje', 'monto')`),
+    check("discounts_value_valid", sql`${table.value} > 0`),
+    // Un porcentaje mayor a 100% devolvería dinero en vez de cobrar menos.
+    check("discounts_percent_valid", sql`${table.kind} <> 'porcentaje' OR ${table.value} <= 10000`),
+    check("discounts_scope_valid", sql`${table.scope} IN ('todo', 'servicios', 'productos')`),
+    check(
+      "discounts_uses_valid",
+      sql`${table.maxUses} IS NULL OR (${table.maxUses} > 0 AND ${table.usedCount} <= ${table.maxUses})`,
+    ),
+    check(
+      "discounts_dates_valid",
+      sql`${table.validFrom} IS NULL OR ${table.validUntil} IS NULL OR ${table.validFrom} <= ${table.validUntil}`,
+    ),
+  ],
+);
+
+// ── Campañas de WhatsApp ─────────────────────────────────────────────────
+
+/**
+ * Campaña de mensajes.
+ *
+ * Enviar a 400 tutores de golpe no se hace en una petición HTTP: se encola y se
+ * procesa por tandas. El estado por destinatario es lo que permite saber a
+ * quién le llegó y reintentar solo lo que falló.
+ */
+export const campaigns = pgTable(
+  "campaigns",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 160 }).notNull(),
+    message: varchar("message", { length: 1000 }).notNull(),
+    status: varchar("status", { length: 16 }).notNull().default("borrador"),
+    createdByMemberId: uuid("created_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    pausedAt: timestamp("paused_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("campaigns_clinic_idx").on(table.clinicId, table.createdAt),
+    check(
+      "campaigns_status_valid",
+      sql`${table.status} IN ('borrador', 'en_curso', 'pausada', 'terminada', 'cancelada')`,
+    ),
+    check("campaigns_message_valid", sql`length(btrim(${table.message})) >= 5`),
+  ],
+);
+
+export const campaignRecipients = pgTable(
+  "campaign_recipients",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    campaignId: uuid("campaign_id")
+      .notNull()
+      .references(() => campaigns.id, { onDelete: "cascade" }),
+    petName: varchar("pet_name", { length: 80 }),
+    recipientName: varchar("recipient_name", { length: 160 }),
+    phone: varchar("phone", { length: 30 }),
+    status: varchar("status", { length: 16 }).notNull().default("pendiente"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    error: varchar("error", { length: 300 }),
+  },
+  (table) => [
+    index("campaign_recipients_idx").on(table.campaignId, table.status),
+    check(
+      "campaign_recipients_status_valid",
+      sql`${table.status} IN ('pendiente', 'enviado', 'fallido', 'omitido')`,
+    ),
+  ],
+);
+
 /**
  * Defunción de una mascota.
  *

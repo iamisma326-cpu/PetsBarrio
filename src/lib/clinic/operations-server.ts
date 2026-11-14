@@ -1,0 +1,592 @@
+import "server-only";
+
+import { and, desc, eq, sql } from "drizzle-orm";
+
+import { db } from "@/db/client";
+import {
+  campaignRecipients,
+  campaigns,
+  discounts,
+  pets,
+  purchaseLines,
+  purchases,
+  quoteLines,
+  quotes,
+  stayEntries,
+  stays,
+  suppliers,
+} from "@/db/schema";
+import { todayInLima } from "@/lib/clinic/batch-format";
+
+import { getPetOwnerName } from "./access";
+import { formatRecordCode, siguienteNumero } from "./record-code";
+
+// ── Cotizaciones ──────────────────────────────────────────────────────────
+
+export type QuoteLine = {
+  id: string;
+  description: string;
+  quantity: number;
+  unitPriceCents: number;
+};
+
+export type Quote = {
+  id: string;
+  petId: string | null;
+  petName: string | null;
+  ownerName: string | null;
+  ownerPhone: string | null;
+  title: string;
+  status: string;
+  validUntil: string | null;
+  notes: string | null;
+  totalCents: number;
+  lines: QuoteLine[];
+};
+
+export async function listQuotes(clinicId: string): Promise<Quote[]> {
+  const rows = await db
+    .select({
+      id: quotes.id,
+      petId: quotes.petId,
+      petName: pets.name,
+      ownerName: quotes.ownerName,
+      ownerPhone: quotes.ownerPhone,
+      title: quotes.title,
+      status: quotes.status,
+      validUntil: quotes.validUntil,
+      notes: quotes.notes,
+    })
+    .from(quotes)
+    .leftJoin(pets, eq(pets.id, quotes.petId))
+    .where(eq(quotes.clinicId, clinicId))
+    .orderBy(desc(quotes.createdAt))
+    .limit(200);
+
+  if (rows.length === 0) return [];
+
+  const ids = rows.map((r) => r.id);
+  const lineas = await db
+    .select()
+    .from(quoteLines)
+    .where(sql`${quoteLines.quoteId} IN ${ids}`)
+    .orderBy(quoteLines.position);
+
+  return rows.map((row) => {
+    const propias = lineas.filter((l) => l.quoteId === row.id);
+    return {
+      ...row,
+      totalCents: propias.reduce(
+        (suma, l) => suma + Math.round(Number(l.quantity) * l.unitPriceCents),
+        0,
+      ),
+      lines: propias.map((l) => ({
+        id: l.id,
+        description: l.description,
+        quantity: Number(l.quantity),
+        unitPriceCents: l.unitPriceCents,
+      })),
+    };
+  });
+}
+
+export type NuevoQuote = {
+  clinicId: string;
+  memberId: string | null;
+  petId: string | null;
+  ownerName: string | null;
+  ownerPhone: string | null;
+  title: string;
+  validUntil: string | null;
+  notes: string | null;
+  lines: { description: string; quantity: number; unitPriceCents: number; serviceId?: string | null }[];
+};
+
+export async function createQuote(
+  input: NuevoQuote,
+): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const validas = input.lines.filter((l) => l.description.trim().length >= 2 && l.quantity > 0);
+  if (validas.length === 0) {
+    return { ok: false, error: "Agrega al menos un concepto a la cotización." };
+  }
+
+  const id = await db.transaction(async (tx) => {
+    const [creado] = await tx
+      .insert(quotes)
+      .values({
+        clinicId: input.clinicId,
+        petId: input.petId,
+        ownerName: input.ownerName,
+        ownerPhone: input.ownerPhone,
+        title: input.title,
+        validUntil: input.validUntil,
+        notes: input.notes,
+        createdByMemberId: input.memberId,
+      })
+      .returning({ id: quotes.id });
+
+    await tx.insert(quoteLines).values(
+      validas.map((line, index) => ({
+        quoteId: creado.id,
+        position: index,
+        description: line.description.trim(),
+        quantity: String(line.quantity),
+        unitPriceCents: line.unitPriceCents,
+        serviceId: line.serviceId ?? null,
+      })),
+    );
+
+    return creado.id;
+  });
+
+  return { ok: true, id };
+}
+
+export async function setQuoteStatus(input: {
+  clinicId: string;
+  id: string;
+  status: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const [existente] = await db
+    .select({ id: quotes.id })
+    .from(quotes)
+    .where(and(eq(quotes.id, input.id), eq(quotes.clinicId, input.clinicId)))
+    .limit(1);
+
+  if (!existente) return { ok: false, error: "Esa cotización no pertenece a esta clínica." };
+
+  await db
+    .update(quotes)
+    .set({ status: input.status, updatedAt: new Date() })
+    .where(eq(quotes.id, input.id));
+
+  return { ok: true };
+}
+
+// ── Estancias ─────────────────────────────────────────────────────────────
+
+export type Stay = {
+  id: string;
+  petId: string;
+  petName: string;
+  ownerName: string | null;
+  kind: string;
+  status: string;
+  startsAt: string;
+  endsAt: string | null;
+  priceCents: number;
+  specifications: string | null;
+  notes: string | null;
+  entries: { id: string; registeredAt: string; body: string; photoUrl: string | null }[];
+};
+
+export async function listStays(clinicId: string, kind?: string): Promise<Stay[]> {
+  const filtros = [eq(stays.clinicId, clinicId)];
+  if (kind) filtros.push(eq(stays.kind, kind));
+
+  const rows = await db
+    .select({
+      id: stays.id,
+      petId: stays.petId,
+      petName: pets.name,
+      kind: stays.kind,
+      status: stays.status,
+      startsAt: stays.startsAt,
+      endsAt: stays.endsAt,
+      priceCents: stays.priceCents,
+      specifications: stays.specifications,
+      notes: stays.notes,
+    })
+    .from(stays)
+    .innerJoin(pets, eq(pets.id, stays.petId))
+    .where(and(...filtros))
+    .orderBy(desc(stays.startsAt))
+    .limit(200);
+
+  if (rows.length === 0) return [];
+
+  const ids = rows.map((r) => r.id);
+  const entradas = await db
+    .select()
+    .from(stayEntries)
+    .where(sql`${stayEntries.stayId} IN ${ids}`)
+    .orderBy(desc(stayEntries.registeredAt));
+
+  const nombres = new Map<string, string | null>();
+  const resultado: Stay[] = [];
+  for (const row of rows) {
+    if (!nombres.has(row.petId)) {
+      nombres.set(row.petId, await getPetOwnerName(clinicId, row.petId));
+    }
+    resultado.push({
+      ...row,
+      startsAt: row.startsAt.toISOString(),
+      endsAt: row.endsAt ? row.endsAt.toISOString() : null,
+      ownerName: nombres.get(row.petId) ?? null,
+      entries: entradas
+        .filter((e) => e.stayId === row.id)
+        .map((e) => ({
+          id: e.id,
+          registeredAt: e.registeredAt.toISOString(),
+          body: e.body,
+          photoUrl: e.photoUrl,
+        })),
+    });
+  }
+
+  return resultado;
+}
+
+export async function createStay(input: {
+  clinicId: string;
+  memberId: string | null;
+  petId: string;
+  kind: string;
+  serviceId: string | null;
+  startsAt: string;
+  endsAt: string | null;
+  priceCents: number;
+  specifications: string | null;
+  notes: string | null;
+}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const [mascota] = await db.select({ id: pets.id }).from(pets).where(eq(pets.id, input.petId)).limit(1);
+  if (!mascota) return { ok: false, error: "Esa mascota no existe." };
+
+  const [creado] = await db
+    .insert(stays)
+    .values({
+      clinicId: input.clinicId,
+      petId: input.petId,
+      kind: input.kind,
+      serviceId: input.serviceId,
+      startsAt: new Date(input.startsAt),
+      endsAt: input.endsAt ? new Date(input.endsAt) : null,
+      priceCents: input.priceCents,
+      specifications: input.specifications,
+      notes: input.notes,
+      createdByMemberId: input.memberId,
+    })
+    .returning({ id: stays.id });
+
+  return { ok: true, id: creado.id };
+}
+
+export async function setStayStatus(input: {
+  clinicId: string;
+  id: string;
+  status: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const [existente] = await db
+    .select({ id: stays.id, status: stays.status })
+    .from(stays)
+    .where(and(eq(stays.id, input.id), eq(stays.clinicId, input.clinicId)))
+    .limit(1);
+
+  if (!existente) return { ok: false, error: "Esa estancia no pertenece a esta clínica." };
+
+  await db
+    .update(stays)
+    .set({
+      status: input.status,
+      // Al completar se marca la hora de fin: sin ella la base rechaza el
+      // cambio y no se sabría cuánto duró.
+      ...(input.status === "completado" ? { endsAt: new Date() } : {}),
+      updatedAt: new Date(),
+    })
+    .where(eq(stays.id, input.id));
+
+  return { ok: true };
+}
+
+export async function addStayEntry(input: {
+  clinicId: string;
+  stayId: string;
+  memberId: string | null;
+  body: string;
+  photoUrl: string | null;
+}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const [existente] = await db
+    .select({ id: stays.id })
+    .from(stays)
+    .where(and(eq(stays.id, input.stayId), eq(stays.clinicId, input.clinicId)))
+    .limit(1);
+
+  if (!existente) return { ok: false, error: "Esa estancia no pertenece a esta clínica." };
+
+  const [creado] = await db
+    .insert(stayEntries)
+    .values({
+      stayId: input.stayId,
+      body: input.body,
+      photoUrl: input.photoUrl,
+      createdByMemberId: input.memberId,
+    })
+    .returning({ id: stayEntries.id });
+
+  return { ok: true, id: creado.id };
+}
+
+// ── Descuentos ────────────────────────────────────────────────────────────
+
+export async function listDiscounts(clinicId: string) {
+  return db
+    .select()
+    .from(discounts)
+    .where(eq(discounts.clinicId, clinicId))
+    .orderBy(desc(discounts.createdAt))
+    .limit(200);
+}
+
+export async function createDiscount(input: {
+  clinicId: string;
+  code: string;
+  label: string;
+  kind: string;
+  value: number;
+  scope: string;
+  validFrom: string | null;
+  validUntil: string | null;
+  maxUses: number | null;
+}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const code = input.code.trim().toUpperCase();
+  if (code.length < 2) return { ok: false, error: "El código es demasiado corto." };
+
+  const [existente] = await db
+    .select({ id: discounts.id })
+    .from(discounts)
+    .where(and(eq(discounts.clinicId, input.clinicId), eq(discounts.code, code)))
+    .limit(1);
+
+  if (existente) return { ok: false, error: "Ya existe un descuento con ese código." };
+
+  const [creado] = await db
+    .insert(discounts)
+    .values({
+      clinicId: input.clinicId,
+      code,
+      label: input.label,
+      kind: input.kind,
+      value: input.value,
+      scope: input.scope,
+      validFrom: input.validFrom,
+      validUntil: input.validUntil,
+      maxUses: input.maxUses,
+    })
+    .returning({ id: discounts.id });
+
+  return { ok: true, id: creado.id };
+}
+
+// ── Proveedores y compras ─────────────────────────────────────────────────
+
+export async function listSuppliers(clinicId: string) {
+  return db
+    .select()
+    .from(suppliers)
+    .where(eq(suppliers.clinicId, clinicId))
+    .orderBy(suppliers.name)
+    .limit(300);
+}
+
+export async function createSupplier(input: {
+  clinicId: string;
+  name: string;
+  ruc: string | null;
+  phone: string | null;
+  email: string | null;
+}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  if (input.name.trim().length < 2) return { ok: false, error: "El nombre es demasiado corto." };
+  if (input.ruc && !/^\d{11}$/.test(input.ruc)) {
+    return { ok: false, error: "El RUC debe tener 11 dígitos." };
+  }
+
+  const [creado] = await db
+    .insert(suppliers)
+    .values({
+      clinicId: input.clinicId,
+      name: input.name.trim(),
+      ruc: input.ruc,
+      phone: input.phone,
+      email: input.email,
+    })
+    .returning({ id: suppliers.id });
+
+  return { ok: true, id: creado.id };
+}
+
+export async function listPurchases(clinicId: string) {
+  return db
+    .select({
+      id: purchases.id,
+      supplierName: suppliers.name,
+      documentType: purchases.documentType,
+      documentNumber: purchases.documentNumber,
+      purchasedOn: purchases.purchasedOn,
+      totalCents: purchases.totalCents,
+      notes: purchases.notes,
+    })
+    .from(purchases)
+    .leftJoin(suppliers, eq(suppliers.id, purchases.supplierId))
+    .where(eq(purchases.clinicId, clinicId))
+    .orderBy(desc(purchases.purchasedOn))
+    .limit(200);
+}
+
+export async function createPurchase(input: {
+  clinicId: string;
+  memberId: string | null;
+  supplierId: string | null;
+  documentType: string;
+  documentNumber: string | null;
+  purchasedOn: string | null;
+  notes: string | null;
+  lines: { description: string; quantity: number; unitCostCents: number; productId?: string | null }[];
+}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const validas = input.lines.filter((l) => l.description.trim().length >= 2 && l.quantity > 0);
+  if (validas.length === 0) return { ok: false, error: "Agrega al menos una línea de compra." };
+
+  const total = validas.reduce((suma, l) => suma + Math.round(l.quantity * l.unitCostCents), 0);
+
+  const id = await db.transaction(async (tx) => {
+    const [creado] = await tx
+      .insert(purchases)
+      .values({
+        clinicId: input.clinicId,
+        supplierId: input.supplierId,
+        documentType: input.documentType,
+        documentNumber: input.documentNumber,
+        purchasedOn: input.purchasedOn ?? todayInLima(),
+        totalCents: total,
+        notes: input.notes,
+        createdByMemberId: input.memberId,
+      })
+      .returning({ id: purchases.id });
+
+    await tx.insert(purchaseLines).values(
+      validas.map((l) => ({
+        purchaseId: creado.id,
+        productId: l.productId ?? null,
+        description: l.description.trim(),
+        quantity: String(l.quantity),
+        unitCostCents: l.unitCostCents,
+      })),
+    );
+
+    return creado.id;
+  });
+
+  return { ok: true, id };
+}
+
+// ── Campañas ──────────────────────────────────────────────────────────────
+
+export async function listCampaigns(clinicId: string) {
+  const rows = await db
+    .select({
+      id: campaigns.id,
+      name: campaigns.name,
+      message: campaigns.message,
+      status: campaigns.status,
+      createdAt: campaigns.createdAt,
+    })
+    .from(campaigns)
+    .where(eq(campaigns.clinicId, clinicId))
+    .orderBy(desc(campaigns.createdAt))
+    .limit(100);
+
+  if (rows.length === 0) return [];
+
+  const ids = rows.map((r) => r.id);
+  const destinatarios = await db
+    .select()
+    .from(campaignRecipients)
+    .where(sql`${campaignRecipients.campaignId} IN ${ids}`);
+
+  return rows.map((row) => {
+    const propios = destinatarios.filter((d) => d.campaignId === row.id);
+    return {
+      ...row,
+      createdAt: row.createdAt.toISOString(),
+      totals: {
+        pendiente: propios.filter((d) => d.status === "pendiente").length,
+        enviado: propios.filter((d) => d.status === "enviado").length,
+        fallido: propios.filter((d) => d.status === "fallido").length,
+        omitido: propios.filter((d) => d.status === "omitido").length,
+      },
+    };
+  });
+}
+
+/**
+ * Crea una campaña con los destinatarios de los planes por vencer.
+ *
+ * Se generan como `pendiente`: el envío real se hace fuera (WhatsApp no se
+ * automatiza desde el servidor), y así queda el registro de a quién había que
+ * escribirle y a quién ya se le escribió.
+ */
+export async function createCampaign(input: {
+  clinicId: string;
+  memberId: string | null;
+  name: string;
+  message: string;
+  recipients: { petName: string | null; recipientName: string | null; phone: string | null }[];
+}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  if (input.message.trim().length < 5) return { ok: false, error: "El mensaje es demasiado corto." };
+
+  const id = await db.transaction(async (tx) => {
+    const [creado] = await tx
+      .insert(campaigns)
+      .values({
+        clinicId: input.clinicId,
+        name: input.name.trim(),
+        message: input.message.trim(),
+        createdByMemberId: input.memberId,
+      })
+      .returning({ id: campaigns.id });
+
+    if (input.recipients.length > 0) {
+      await tx.insert(campaignRecipients).values(
+        input.recipients.map((r) => ({
+          campaignId: creado.id,
+          petName: r.petName,
+          recipientName: r.recipientName,
+          // Sin teléfono no se puede enviar: se marca omitido en vez de
+          // dejarlo pendiente para siempre y falsear el avance.
+          phone: r.phone,
+          status: r.phone ? "pendiente" : "omitido",
+        })),
+      );
+    }
+
+    return creado.id;
+  });
+
+  return { ok: true, id };
+}
+
+// ── Código de historia clínica ────────────────────────────────────────────
+
+/**
+ * Asigna código a una mascota que no lo tiene.
+ *
+ * Se calcula el máximo existente y se suma uno. Usar el conteo repetiría
+ * códigos al borrar una mascota, que es justo el problema que el código viene
+ * a resolver.
+ */
+export async function assignRecordCode(
+  petId: string,
+): Promise<{ ok: true; code: string } | { ok: false; error: string }> {
+  const existentes = await db
+    .select({ recordCode: pets.recordCode })
+    .from(pets)
+    .where(sql`${pets.recordCode} IS NOT NULL`)
+    .limit(100_000);
+
+  const siguiente = siguienteNumero(existentes.map((r) => r.recordCode ?? ""));
+  const code = formatRecordCode(siguiente);
+  if (!code) return { ok: false, error: "No se pudo generar el código." };
+
+  await db.update(pets).set({ recordCode: code, updatedAt: new Date() }).where(eq(pets.id, petId));
+
+  return { ok: true, code };
+}

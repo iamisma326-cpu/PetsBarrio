@@ -37,6 +37,9 @@ const TABS: Tab[] = [
   // consulta por día, no por paciente.
   { segment: "/cirugias", label: "Cirugías" },
   { segment: "/inventario", label: "Inventario" },
+  // Operaciones va antes de Caja: grooming y hotel se cobran en caja, así que
+  // se registran primero y se cobran después.
+  { segment: "/operaciones", label: "Operaciones" },
   { segment: "/caja", label: "Caja" },
   // Reportes va después de Caja: es el análisis de lo que se cobró. Solo la
   // administración los ve, porque son las cifras del negocio.
