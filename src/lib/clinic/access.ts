@@ -15,7 +15,13 @@ export type ClinicRole = "owner" | "vet" | "assistant" | "reception";
 // cargar `server-only`. Aquí solo se reexportan.
 import { canManageCash } from "./roles";
 
-export { ADMIN_ROLES, canManageCash, canWriteClinicalRecords, CLINICAL_ROLES } from "./roles";
+export {
+  ADMIN_ROLES,
+  canManageCampaigns,
+  canManageCash,
+  canWriteClinicalRecords,
+  CLINICAL_ROLES,
+} from "./roles";
 
 /** Roles que pueden administrar la clínica, personal y precios. */
 

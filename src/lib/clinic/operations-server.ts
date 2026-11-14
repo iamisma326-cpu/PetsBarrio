@@ -6,6 +6,7 @@ import { db } from "@/db/client";
 import {
   campaignRecipients,
   campaigns,
+  clinics,
   discounts,
   pets,
   clinicProducts,
@@ -22,6 +23,7 @@ import { todayInLima } from "@/lib/clinic/batch-format";
 
 import { getPetOwnerName } from "./access";
 import { MOTIVO_LABEL, montoDescuento, validarDescuento } from "./operations";
+import { debeTerminar, siguienteEstado, type EstadoCampania } from "./campaigns";
 import { formatRecordCode, siguienteNumero } from "./record-code";
 
 // ── Cotizaciones ──────────────────────────────────────────────────────────
@@ -713,4 +715,173 @@ export async function consumirDescuento(
     .update(discounts)
     .set({ usedCount: sql`${discounts.usedCount} + 1`, updatedAt: new Date() })
     .where(eq(discounts.id, discountId));
+}
+
+/**
+ * Detalle de una campaña con sus destinatarios.
+ *
+ * Se pide aparte del listado porque el listado se pinta siempre y traer dos mil
+ * destinatarios por campaña en cada carga del panel sería tirar datos a la
+ * basura.
+ */
+export async function getCampaign(clinicId: string, campaignId: string) {
+  const [row] = await db
+    .select()
+    .from(campaigns)
+    .where(and(eq(campaigns.clinicId, clinicId), eq(campaigns.id, campaignId)))
+    .limit(1);
+
+  if (!row) return null;
+
+  const destinatarios = await db
+    .select()
+    .from(campaignRecipients)
+    .where(eq(campaignRecipients.campaignId, campaignId))
+    .orderBy(campaignRecipients.id);
+
+  return {
+    id: row.id,
+    name: row.name,
+    message: row.message,
+    status: row.status,
+    createdAt: row.createdAt.toISOString(),
+    // El nombre de la clínica va en el mensaje: firma la campaña y evita que
+    // el tutor reciba un texto anónimo que parece spam.
+    clinicName: await nombreDeClinica(clinicId),
+    recipients: destinatarios.map((d) => ({
+      id: d.id,
+      petName: d.petName,
+      recipientName: d.recipientName,
+      phone: d.phone,
+      status: d.status,
+      sentAt: d.sentAt?.toISOString() ?? null,
+      error: d.error,
+    })),
+  };
+}
+
+async function nombreDeClinica(clinicId: string): Promise<string> {
+  const [row] = await db
+    .select({ name: clinics.name })
+    .from(clinics)
+    .where(eq(clinics.id, clinicId))
+    .limit(1);
+  return row?.name ?? "la clínica";
+}
+
+/**
+ * Cambia el estado de una campaña validando la transición en el servidor.
+ *
+ * La validación vive aquí y no solo en la pantalla porque el CHECK de la base
+ * lanza una excepción cruda que el recepcionista no puede interpretar.
+ */
+export async function updateCampaignStatus(input: {
+  clinicId: string;
+  campaignId: string;
+  action: "enviar" | "pausar" | "reanudar" | "cancelar";
+}): Promise<{ ok: true; status: EstadoCampania } | { ok: false; error: string }> {
+  const [row] = await db
+    .select({ id: campaigns.id, status: campaigns.status })
+    .from(campaigns)
+    .where(and(eq(campaigns.clinicId, input.clinicId), eq(campaigns.id, input.campaignId)))
+    .limit(1);
+
+  if (!row) return { ok: false, error: "Esa campaña no existe." };
+
+  const pendientes = await contarDestinatarios(input.campaignId, "pendiente");
+  const resumen = { pendientes };
+
+  const siguiente = siguienteEstado(row.status as EstadoCampania, input.action, resumen);
+  if (!siguiente) {
+    return { ok: false, error: "Esa acción no aplica al estado actual de la campaña." };
+  }
+
+  // Las fechas acompañan al estado: sin ellas el historial no dice cuándo se
+  // lanzó ni cuándo se detuvo, que es lo primero que se pregunta después.
+  const parches: Record<string, unknown> = { status: siguiente, updatedAt: new Date() };
+  if (siguiente === "en_curso") {
+    parches.startedAt = sql`COALESCE(${campaigns.startedAt}, now())`;
+    parches.pausedAt = null;
+  }
+  if (siguiente === "pausada") parches.pausedAt = new Date();
+  if (siguiente === "terminada" || siguiente === "cancelada") parches.finishedAt = new Date();
+
+  await db.update(campaigns).set(parches).where(eq(campaigns.id, input.campaignId));
+
+  return { ok: true, status: siguiente };
+}
+
+async function contarDestinatarios(campaignId: string, status: string): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(campaignRecipients)
+    .where(and(eq(campaignRecipients.campaignId, campaignId), eq(campaignRecipients.status, status)));
+  return row?.n ?? 0;
+}
+
+/**
+ * Marca un destinatario como enviado o fallido.
+ *
+ * No se manda el mensaje desde el servidor: WhatsApp no ofrece una API gratuita
+ * y automatizar envíos masivos con la cuenta de la clínica es la forma más
+ * rápida de que le bloqueen el número. La pantalla abre el enlace de WhatsApp y
+ * aquí solo se registra que se hizo, para que dos personas en el mostrador no le
+ * escriban dos veces al mismo tutor.
+ */
+export async function markRecipient(input: {
+  clinicId: string;
+  campaignId: string;
+  recipientId: string;
+  status: "enviado" | "fallido";
+  error?: string | null;
+}): Promise<{ ok: true; finished: boolean } | { ok: false; error: string }> {
+  const [campania] = await db
+    .select({ id: campaigns.id, status: campaigns.status })
+    .from(campaigns)
+    .where(and(eq(campaigns.clinicId, input.clinicId), eq(campaigns.id, input.campaignId)))
+    .limit(1);
+
+  if (!campania) return { ok: false, error: "Esa campaña no existe." };
+  if (campania.status === "cancelada" || campania.status === "terminada") {
+    return { ok: false, error: "Esa campaña ya está cerrada." };
+  }
+
+  const [destinatario] = await db
+    .select({ id: campaignRecipients.id, campaignId: campaignRecipients.campaignId })
+    .from(campaignRecipients)
+    .where(
+      and(
+        eq(campaignRecipients.id, input.recipientId),
+        eq(campaignRecipients.campaignId, input.campaignId),
+      ),
+    )
+    .limit(1);
+
+  if (!destinatario) return { ok: false, error: "Ese destinatario no pertenece a la campaña." };
+
+  await db
+    .update(campaignRecipients)
+    .set({
+      status: input.status,
+      sentAt: input.status === "enviado" ? new Date() : null,
+      error: input.status === "fallido" ? (input.error?.slice(0, 300) ?? "No se pudo enviar.") : null,
+    })
+    .where(eq(campaignRecipients.id, input.recipientId));
+
+  // La campaña se cierra sola cuando ya no queda nadie. Se comprueba después de
+  // actualizar y solo si está en curso: una pausada debe seguir pausada aunque
+  // por casualidad no le quede nadie.
+  if (campania.status === "en_curso") {
+    const pendientes = await contarDestinatarios(input.campaignId, "pendiente");
+    const fallidos = await contarDestinatarios(input.campaignId, "fallido");
+    if (debeTerminar({ pendientes, fallidos })) {
+      await db
+        .update(campaigns)
+        .set({ status: "terminada", finishedAt: new Date(), updatedAt: new Date() })
+        .where(eq(campaigns.id, input.campaignId));
+      return { ok: true, finished: true };
+    }
+  }
+
+  return { ok: true, finished: false };
 }

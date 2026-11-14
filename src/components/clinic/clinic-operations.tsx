@@ -1,9 +1,11 @@
 "use client";
 
-import { BedDouble, Loader2, Plus, Scissors, Tag, Users } from "lucide-react";
+import { BedDouble, Loader2, Megaphone, Plus, Scissors, Tag, Users } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { todayInLima } from "@/lib/clinic/batch-format";
+
+import { CampaignsPanel } from "./clinic-campaigns";
 import {
   MOTIVO_LABEL,
   QUOTE_STATUS_LABEL,
@@ -19,7 +21,7 @@ import {
   type StayStatus,
 } from "@/lib/clinic/operations";
 
-type Pestaña = "cotizaciones" | "grooming" | "hotel" | "descuentos";
+type Pestaña = "cotizaciones" | "grooming" | "hotel" | "descuentos" | "campanas";
 
 type QuoteLinea = { description: string; quantity: string; unitPriceCents: string };
 
@@ -70,7 +72,13 @@ const money = (cents: number) =>
 const fecha = (iso: string) =>
   new Date(iso).toLocaleString("es-PE", { dateStyle: "short", timeStyle: "short" });
 
-export function ClinicOperations({ clinicId }: { clinicId: string }) {
+export function ClinicOperations({
+  clinicId,
+  canWrite = true,
+}: {
+  clinicId: string;
+  canWrite?: boolean;
+}) {
   const [pestaña, setPestaña] = useState<Pestaña>("cotizaciones");
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -151,6 +159,7 @@ export function ClinicOperations({ clinicId }: { clinicId: string }) {
             ["grooming", `Grooming (${grooming.length})`, Scissors],
             ["hotel", `Hotel (${hotel.length})`, BedDouble],
             ["descuentos", `Descuentos (${discounts.length})`, Users],
+            ["campanas", "Campañas", Megaphone],
           ] as const
         ).map(([clave, texto, Icono]) => (
           <button
@@ -183,7 +192,9 @@ export function ClinicOperations({ clinicId }: { clinicId: string }) {
         </p>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2">
+          {/* Las campañas no se crean aquí: salen de los recordatorios de
+              vacunas por vencer, para que el mensaje lleve datos reales. */}
+          <div className={`flex flex-wrap items-center gap-2 ${pestaña === "campanas" ? "hidden" : ""}`}>
             <button
               type="button"
               className="btn btn-primary"
@@ -396,6 +407,10 @@ export function ClinicOperations({ clinicId }: { clinicId: string }) {
                 })
               )}
             </div>
+          ) : null}
+
+          {pestaña === "campanas" ? (
+            <CampaignsPanel clinicId={clinicId} canWrite={canWrite} />
           ) : null}
 
           {pestaña === "descuentos" ? (

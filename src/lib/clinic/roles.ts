@@ -17,6 +17,17 @@ export function canManageCash(role: string): boolean {
   return ADMIN_ROLES.includes(role as ClinicRole);
 }
 
+/**
+ * Campañas de WhatsApp: dueño y veterinario.
+ *
+ * Recepción queda fuera a propósito: lanzar mensajes masivos a todos los tutores
+ * con el número de la clínica no es una decisión de mostrador, y un envío
+ * equivocado no se puede deshacer.
+ */
+export function canManageCampaigns(role: string): boolean {
+  return CLINICAL_ROLES.includes(role as ClinicRole);
+}
+
 /** Roles clínicos: historia, recetas y adjuntos. */
 export function canWriteClinicalRecords(role: string): boolean {
   return CLINICAL_ROLES.includes(role as ClinicRole);
