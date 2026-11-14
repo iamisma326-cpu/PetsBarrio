@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/db/client";
 import { userProfiles } from "@/db/schema";
 import { auth } from "@/lib/auth/server";
+import { reclamarAdminSiCorresponde } from "@/lib/platform/admin-server";
 import { saveProfileSchema } from "@/lib/validation/profile";
 
 export const runtime = "nodejs";
@@ -33,6 +34,12 @@ export async function PUT(request: Request) {
         updatedAt: new Date(),
       },
     });
+
+  // Si este correo está en `platform_admins`, al guardar el perfil se marca
+  // como administrador. Es lo que permite pre-autorizar a alguien antes de
+  // que se registre: aquí es el primer momento en que existe la fila del
+  // perfil donde dejar la marca.
+  await reclamarAdminSiCorresponde(session.user.id, session.user.email);
 
   return NextResponse.json({ success: true });
 }

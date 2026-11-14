@@ -146,3 +146,90 @@ Se dejó para una sesión propia, como recomendaba el documento. Sigue necesitan
 `tsc --noEmit` limpio · `eslint` limpio · `vitest` 673/673 (antes 648) · `next build` completo.
 
 **No verificado:** el calendario no se abrió en navegador con datos reales, y la migración `0033` no se aplicó a ninguna base.
+
+---
+
+# Puerta comercial del SaaS y panel de administración
+
+**Fecha:** sesión posterior a P1/P3.
+
+El problema era de negocio antes que de código: `POST /api/clinics` solo pedía estar logueado, así que cualquiera con un correo abría una clínica completa y la usaba gratis para siempre. No existía `plan`, `status` ni pago en ninguna parte.
+
+## Lo que se hizo
+
+### 1. Estado comercial de la clínica
+
+Migración `0034_saas_gate_and_admins.sql`:
+
+- `clinics.status` (`pending | active | suspended`, default **`active`**).
+- `clinics.plan`, `clinics.approved_at`.
+- CHECK `clinics_status_valid` e índice `(status, created_at)`.
+
+**Por qué el default es `active` y no `pending`:** las filas que ya existían (la demo) no debían quedar bloqueadas al aplicar la migración. Son las altas nuevas las que nacen en `pending`.
+
+### 2. El alta de clínicas está cerrada
+
+`POST /api/clinics` ahora exige ser administrador de plataforma y devuelve 403 al resto, con un mensaje que remite a `/para-clinicas`. Una clínica creada por esa vía nace `active`: la aprobación ya ocurrió al decidir crearla.
+
+### 3. El corte vive en un solo sitio
+
+`getClinicAccess` devuelve `null` cuando la clínica no está `active`, salvo que se pida `permitirInactiva`. **No** se puso el guard en cada página porque hay más de cuarenta llamadas y basta olvidar una para dejar la puerta abierta. `listUserClinics` filtra las inactivas para que el selector no lleve a una pantalla bloqueada.
+
+La pantalla de aviso (`ClinicStatusGate`) es la única que pide `permitirInactiva`, porque es justo la que tiene que mostrarse.
+
+### 4. Administradores pre-autorizados por email
+
+Tabla `platform_admins` con `email` (único, en minúsculas), `claimed_user_id` y `claimed_at`. Se guarda el email y no el `user_id` **porque hay que poder autorizar a alguien que todavía no se registró**, que es el caso de los dos administradores iniciales.
+
+`PUT /api/profile` llama a `reclamarAdminSiCorresponde`: cuando esa persona guarde su perfil por primera vez, se marca `user_profiles.is_platform_admin`. Los correos se insertaron en la migración:
+
+- `iamisma326@gmail.com`
+- `carlos.campose@istpargentina.edu.pe`
+
+**La autorización se resuelve contra la tabla en cada petición**, no contra un flag del token: así revocar acceso es borrar una fila y surte efecto de inmediato.
+
+### 5. Bandeja de solicitudes
+
+Tabla `clinic_requests` con los datos de contacto, `status` (`nueva | aprobada | rechazada`), la clínica creada al aprobar y quién revisó.
+
+`POST /api/clinic-requests` es el único endpoint público de escritura, así que se protege sin captcha: campo trampa `website` y tope de 3 por minuto por IP.
+
+**El campo trampa se acepta en Zod y se filtra después**, devolviendo el mismo 201 que un envío real. Al principio lo rechazaba con 400, lo que le decía al bot que lo habían detectado.
+
+### 6. Números de WhatsApp y precios
+
+- `WHATSAPP_COMERCIAL = 51917752584` en `src/lib/platform/whatsapp.ts`, una sola constante.
+- El formulario de la landing **no enviaba nada**: solo hacía `setSent(true)`. Ahora abre WhatsApp con el mensaje ya escrito.
+- Precios en `PLANES` (`src/lib/platform/admin.ts`) para que la landing y el panel no puedan mostrar cifras distintas.
+
+| Plan | Mensual | Anual | Límite |
+|---|---|---|---|
+| Consultorio | S/ 89 | S/ 890 | 300 mascotas · 1 usuario |
+| Clínica (destacado) | S/ 169 | S/ 1,690 | Ilimitadas · 6 usuarios |
+| Red | S/ 299 | S/ 2,990 | Ilimitadas · usuarios ilimitados |
+
+El anual es 10× el mensual (2 meses de regalo), igual que VetFac y muvets. Un test lo fija, así que cambiar un precio sin el otro rompe la suite.
+
+### 7. Panel de administración
+
+`/admin` (resumen con KPIs, ingreso anual contratado y distribución por plan), `/admin/solicitudes` (aprobar/rechazar, con plan y slug elegibles) y `/admin/clinicas` (suspender/reactivar, cambiar plan). El layout redirige a `/` si la sesión no es de un administrador, en vez de dar 404: un 404 haría pensar que la ruta no existe.
+
+## Verificado con la base real
+
+- Migración `0034` aplicada a Neon (`psql` directo; el journal de Drizzle sigue desincronizado).
+- Los 2 correos están en `platform_admins` y sin reclamar todavía.
+- `esAdminDePlataforma` contra los emails reales de la tabla: acepta los dos, rechaza `vet@demo.vetbarrio.pe`, `tutor@demo.vetbarrio.pe`, y **rechaza `iamisma326@gmail.com.evil.io`** (el error clásico de comparar con `includes`).
+- `POST /api/clinic-requests` → 201; email inválido → 400; honeypot → 201 **sin guardar fila**; 3 seguidas → 429.
+- CHECK de estado: `UPDATE` a `pending` pasa, a `inventado` falla.
+- Guard por SQL en los 3 estados: `active` opera, `pending` y `suspended` no, y al restaurar vuelve a operar.
+- `/para-clinicas` responde 200 sin sesión; `/admin` redirige a login; la landing muestra la sección "Para clínicas".
+
+## Lo que no se verificó
+
+- **El flujo de aprobación no se ejecutó de punta a punta** porque hace falta una sesión real de Neon Auth con uno de los dos correos, y esas cuentas todavía no existen. La lógica está escrita y compila, pero nadie ha pulsado "Aprobar".
+- El panel no se miró en navegador: no hay capturas ni comprobación visual.
+- Los correos de aviso al administrador no se implementaron (no hay servicio de correo configurado).
+
+## Siguiente paso sugerido
+
+Registrarse con `iamisma326@gmail.com`, guardar el perfil (eso dispara `reclamarAdminSiCorresponde`) y aprobar una solicitud de prueba desde `/admin/solicitudes` para cerrar el circuito.

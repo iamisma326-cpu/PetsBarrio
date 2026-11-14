@@ -87,6 +87,15 @@ export const userProfiles = pgTable(
     givenNames: varchar("given_names", { length: 120 }).notNull(),
     surnames: varchar("surnames", { length: 120 }).notNull(),
     personId: uuid("person_id"),
+    /**
+     * Administrador de la plataforma (dueño del SaaS).
+     *
+     * Se materializa aquí al guardar el perfil, leyendo `platform_admins` por
+     * email: así se puede pre-autorizar un correo antes de que la persona se
+     * registre, que es lo que hace falta cuando el admin todavía no tiene
+     * cuenta.
+     */
+    isPlatformAdmin: boolean("is_platform_admin").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -423,6 +432,21 @@ export const clinics = pgTable(
      * jaula concreta a cada perro, solo se cuenta cuántos caben a la vez.
      */
     hotelCages: integer("hotel_cages").notNull().default(0),
+    /**
+     * Estado comercial de la clínica en el SaaS.
+     *
+     * `pending`  — solicitó acceso y espera aprobación: no puede operar.
+     * `active`   — cliente con acceso.
+     * `suspended`— dejó de pagar o se cerró: conserva datos, no opera.
+     *
+     * El default es `active` para que la demo y cualquier fila previa a la
+     * migración sigan funcionando; las altas nuevas nacen en `pending`.
+     */
+    status: varchar("status", { length: 16 }).notNull().default("active"),
+    /** Plan contratado, si lo tiene. Texto libre: los planes cambian de nombre. */
+    plan: varchar("plan", { length: 32 }),
+    /** Cuándo se aprobó la solicitud que la originó. */
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -431,6 +455,11 @@ export const clinics = pgTable(
     check("clinics_slug_not_blank", sql`char_length(btrim(${table.slug})) > 0`),
     check("clinics_name_not_blank", sql`char_length(btrim(${table.name})) > 0`),
     check("clinics_hotel_cages_valid", sql`${table.hotelCages} >= 0`),
+    check(
+      "clinics_status_valid",
+      sql`${table.status} IN ('pending', 'active', 'suspended')`,
+    ),
+    index("clinics_status_idx").on(table.status, table.createdAt),
   ],
 );
 
@@ -2088,5 +2117,83 @@ export const prescriptionShareLinks = pgTable(
     index("prescription_share_links_token_idx").on(table.tokenHash),
     index("prescription_share_links_prescription_idx").on(table.prescriptionId),
     check("prescription_share_links_access_count_valid", sql`${table.accessCount} >= 0`),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
+/* Plataforma SaaS: administradores y solicitudes de clínicas           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Administradores de la plataforma, identificados por email.
+ *
+ * Se guarda el email y no el `user_id` porque hay que poder pre-autorizar a
+ * alguien que todavía no se ha registrado. Cuando esa persona crea su cuenta
+ * y guarda el perfil, se reclama la fila (`claimedUserId`) y se marca su
+ * `user_profiles.is_platform_admin`.
+ */
+export const platformAdmins = pgTable(
+  "platform_admins",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    /** Siempre en minúsculas: se compara contra el email de la sesión. */
+    email: varchar("email", { length: 200 }).notNull().unique(),
+    note: varchar("note", { length: 200 }),
+    /** Se rellena cuando la persona ya tiene cuenta. */
+    claimedUserId: text("claimed_user_id"),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "platform_admins_email_lowercase",
+      sql`${table.email} = lower(${table.email})`,
+    ),
+  ],
+);
+
+/**
+ * Solicitud de acceso de una clínica desde la landing.
+ *
+ * Es la puerta de entrada al SaaS: nadie crea una clínica por su cuenta, la
+ * pide aquí y el administrador la aprueba. Se guarda aunque el formulario
+ * además abra WhatsApp, porque el mensaje del chat se pierde entre otras
+ * conversaciones y esta tabla es la que permite no olvidar a nadie.
+ */
+export const clinicRequests = pgTable(
+  "clinic_requests",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicName: varchar("clinic_name", { length: 160 }).notNull(),
+    contactName: varchar("contact_name", { length: 160 }).notNull(),
+    email: varchar("email", { length: 200 }).notNull(),
+    phone: varchar("phone", { length: 30 }).notNull(),
+    ruc: varchar("ruc", { length: 11 }),
+    city: varchar("city", { length: 100 }),
+    /** Cuántos veterinarios atienden: sirve para sugerir un plan. */
+    staffCount: integer("staff_count"),
+    planInterest: varchar("plan_interest", { length: 32 }),
+    message: varchar("message", { length: 1000 }),
+    status: varchar("status", { length: 16 }).notNull().default("nueva"),
+    /** Clínica creada al aprobar la solicitud. */
+    createdClinicId: uuid("created_clinic_id").references(() => clinics.id, {
+      onDelete: "set null",
+    }),
+    /** Quién la revisó y cuándo, para poder responder "¿quién aprobó esto?". */
+    reviewedBy: text("reviewed_by"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    reviewNotes: varchar("review_notes", { length: 600 }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "clinic_requests_status_valid",
+      sql`${table.status} IN ('nueva', 'aprobada', 'rechazada')`,
+    ),
+    index("clinic_requests_status_idx").on(table.status, table.createdAt),
+    check(
+      "clinic_requests_staff_valid",
+      sql`${table.staffCount} IS NULL OR ${table.staffCount} >= 0`,
+    ),
   ],
 );

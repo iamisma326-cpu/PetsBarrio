@@ -11,6 +11,12 @@ export default auth.middleware({
     "/proyecto",
     "/mascotas-perdidas",
     "/demo",
+    // Página comercial del SaaS. La abre alguien que todavía no tiene cuenta:
+    // si pidiera sesión, ningún cliente potencial llegaría a la oferta.
+    "/para-clinicas",
+    // Formulario de solicitud de acceso. Es público por definición: lo usa
+    // gente que aún no se ha registrado.
+    "/api/clinic-requests",
     // Boleta pública por enlace. La autorización es el token, no la sesión:
     // el tutor la abre desde WhatsApp y puede no tener cuenta.
     "/b",

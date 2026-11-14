@@ -1407,3 +1407,105 @@
     height: 60px;
   }
 }
+
+/* ==================== SECCIÓN PARA CLÍNICAS ==================== */
+
+.ph-clinics {
+  background: linear-gradient(160deg, #f0fff4 0%, #ffffff 70%);
+  text-align: center;
+}
+
+.ph-clinics-actions {
+  display: flex;
+  gap: 14px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+/* ==================== AVISO DEL FORMULARIO ==================== */
+
+.ph-form-hint {
+  font-size: 0.8rem;
+  color: var(--ph-text-light);
+  text-align: center;
+  margin: 10px 0 0;
+}
+
+.ph-form-success .ph-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* ==================== PANTALLA DE CLÍNICA BLOQUEADA ==================== */
+
+.clinic-gate {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 40px 24px;
+  background: linear-gradient(160deg, #f0fff4 0%, #ffffff 60%);
+}
+
+.clinic-gate-card {
+  max-width: 560px;
+  width: 100%;
+  background: #fff;
+  border: 1px solid #e6f4ea;
+  border-radius: 24px;
+  box-shadow: 0 10px 40px rgba(46, 204, 113, 0.15);
+  padding: 44px 36px;
+  text-align: center;
+}
+
+.clinic-gate-icon {
+  width: 76px;
+  height: 76px;
+  margin: 0 auto 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #eafaf0;
+  color: #27ae60;
+}
+
+.clinic-gate-title {
+  font-family: var(--ph-font-heading, "Poppins", sans-serif);
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #2c3e50;
+  margin: 0 0 6px;
+}
+
+.clinic-gate-clinic {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #2ecc71;
+  margin: 0 0 18px;
+}
+
+.clinic-gate-text {
+  font-size: 0.94rem;
+  line-height: 1.65;
+  color: #6c7a89;
+  margin: 0 0 28px;
+}
+
+.clinic-gate-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.clinic-gate-actions .ph-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 13px 22px;
+  border-radius: 999px;
+  font-family: var(--ph-font-heading, "Poppins", sans-serif);
+  font-weight: 600;
+  font-size: 0.92rem;
+}

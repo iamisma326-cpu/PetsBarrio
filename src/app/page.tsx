@@ -12,6 +12,7 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
+  Stethoscope,
   Syringe,
 } from "lucide-react";
 
@@ -296,6 +297,32 @@ export default function Home() {
                 Ver el tablero <ArrowRight size={17} aria-hidden="true" />
               </Link>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ==================== PARA CLÍNICAS ==================== */}
+      <section className="ph-section ph-clinics">
+        <div className="ph-container">
+          <div className="ph-section-header reveal-on-scroll">
+            <span className="ph-section-badge">
+              <Stethoscope size={14} aria-hidden="true" /> Para veterinarias
+            </span>
+            <h2 className="ph-section-title">¿Tienes una clínica veterinaria?</h2>
+            <p className="ph-section-description">
+              VetBarrio también es el sistema con el que tu clínica lleva historia
+              clínica, hospitalización, cirugías, caja e inventario. Desde
+              S/ 890 al año, sin instalar nada.
+            </p>
+          </div>
+
+          <div className="ph-clinics-actions reveal-on-scroll">
+            <Link href="/para-clinicas" className="ph-btn ph-btn-primary">
+              Ver planes y solicitar acceso <ArrowRight size={17} aria-hidden="true" />
+            </Link>
+            <Link href="/demo" className="ph-btn ph-btn-outline">
+              Probar la demo
+            </Link>
           </div>
         </div>
       </section>

@@ -36,6 +36,14 @@ export type ClinicAccess = {
   person: (PersonNameInput & { id: string | null; needsReview: boolean }) | null;
   clinicName: string;
   clinicSlug: string;
+  /**
+   * Estado comercial de la clínica (`pending`, `active`, `suspended`).
+   *
+   * Solo `active` opera. Las demás se muestran con una pantalla de aviso en
+   * lugar de dejar pasar a los módulos: una clínica en revisión no debe poder
+   * usar el sistema gratis mientras espera aprobación.
+   */
+  clinicStatus: string;
 };
 
 /**
@@ -88,12 +96,26 @@ function resolveDisplayName(row: MemberPersonRow): string {
 }
 
 /** Devuelve el acceso de un usuario a una clínica concreta. */
-export async function getClinicAccess(userId: string, clinicId: string): Promise<ClinicAccess | null> {
+export async function getClinicAccess(
+  userId: string,
+  clinicId: string,
+  options: {
+    /**
+     * Devuelve el acceso aunque la clínica no esté activa.
+     *
+     * Solo para las pantallas que tienen que mostrar algo a una clínica
+     * bloqueada (la de aviso y la de ajustes para completar sus datos). El
+     * resto de los módulos necesita el corte.
+     */
+    permitirInactiva?: boolean;
+  } = {},
+): Promise<ClinicAccess | null> {
   const [row] = await db
     .select({
       clinicId: clinics.id,
       clinicName: clinics.name,
       clinicSlug: clinics.slug,
+      clinicStatus: clinics.status,
       memberId: clinicMembers.id,
       role: clinicMembers.role,
       ...memberPersonSelection,
@@ -107,10 +129,17 @@ export async function getClinicAccess(userId: string, clinicId: string): Promise
     .limit(1);
 
   if (!row) return null;
+
+  // Corte central de la puerta comercial: una clínica en revisión o suspendida
+  // no entra a ningún módulo. Va aquí y no en cada página porque hay más de
+  // cuarenta y basta olvidar una para dejar la puerta abierta.
+  if (row.clinicStatus !== "active" && !options.permitirInactiva) return null;
+
   return {
     clinicId: row.clinicId,
     clinicName: row.clinicName,
     clinicSlug: row.clinicSlug,
+    clinicStatus: row.clinicStatus,
     memberId: row.memberId,
     role: row.role as ClinicRole,
     displayName: resolveDisplayName(row),
@@ -125,6 +154,7 @@ export async function listUserClinics(userId: string): Promise<ClinicAccess[]> {
       clinicId: clinics.id,
       clinicName: clinics.name,
       clinicSlug: clinics.slug,
+      clinicStatus: clinics.status,
       memberId: clinicMembers.id,
       role: clinicMembers.role,
       ...memberPersonSelection,
@@ -135,10 +165,15 @@ export async function listUserClinics(userId: string): Promise<ClinicAccess[]> {
     .where(and(eq(clinicMembers.userId, userId), eq(clinicMembers.isActive, true)))
     .orderBy(clinics.name);
 
-  return rows.map((row) => ({
+  // Se ocultan las clínicas que no operan para que el selector no lleve a una
+  // pantalla bloqueada. La pantalla de aviso se alcanza por su URL directa.
+  return rows
+    .filter((row) => row.clinicStatus === "active")
+    .map((row) => ({
     clinicId: row.clinicId,
     clinicName: row.clinicName,
     clinicSlug: row.clinicSlug,
+    clinicStatus: row.clinicStatus,
     memberId: row.memberId,
     role: row.role as ClinicRole,
     displayName: resolveDisplayName(row),

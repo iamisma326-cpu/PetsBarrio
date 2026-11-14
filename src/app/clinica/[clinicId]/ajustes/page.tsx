@@ -12,7 +12,7 @@ export default async function ClinicSettingsPage({ params }: PageProps<"/clinica
   const { data: session } = await auth.getSession();
   if (!session?.user) redirect("/auth/sign-in");
 
-  const access = await getClinicAccess(session.user.id, clinicId);
+  const access = await getClinicAccess(session.user.id, clinicId, { permitirInactiva: true });
   if (!access) redirect("/clinica");
 
   const userClinics = await listUserClinics(session.user.id);

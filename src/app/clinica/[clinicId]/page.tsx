@@ -6,6 +6,7 @@ import { notFound, redirect } from "next/navigation";
 import { db } from "@/db/client";
 import { appointments, clinicPatients, clinicalEntries, invoiceLines } from "@/db/schema";
 import { ClinicHeader } from "@/components/clinic/clinic-header";
+import { ClinicStatusGate } from "@/components/clinic/clinic-status-gate";
 import { auth } from "@/lib/auth/server";
 import { getClinicAccess, listUserClinics } from "@/lib/clinic/access";
 
@@ -16,8 +17,17 @@ export default async function ClinicPage({ params }: PageProps<"/clinica/[clinic
   const { data: session } = await auth.getSession();
   if (!session?.user) redirect("/auth/sign-in");
 
-  const access = await getClinicAccess(session.user.id, clinicId);
+  // Se pide `permitirInactiva` porque esta pantalla es justamente la que
+  // muestra el aviso; con el corte normal devolvería `null` y daría 404.
+  const access = await getClinicAccess(session.user.id, clinicId, { permitirInactiva: true });
   if (!access) notFound();
+
+  // Una clínica que no está activa no opera. Se corta aquí, antes de leer
+  // datos clínicos, para que no haya forma de saltarse el estado escribiendo
+  // la URL de un módulo directamente en el navegador.
+  if (access.clinicStatus !== "active") {
+    return <ClinicStatusGate clinicName={access.clinicName} status={access.clinicStatus} />;
+  }
 
   const userClinics = await listUserClinics(session.user.id);
 

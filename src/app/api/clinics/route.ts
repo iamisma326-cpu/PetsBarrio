@@ -6,6 +6,7 @@ import { clinicMembers, clinics, people } from "@/db/schema";
 import { auth } from "@/lib/auth/server";
 import { listUserClinics } from "@/lib/clinic/access";
 import { composeDisplayName, normalizePersonName } from "@/lib/identity/names";
+import { esAdminActual } from "@/lib/platform/admin-server";
 import { createClinicSchema } from "@/lib/validation/clinic";
 
 export const runtime = "nodejs";
@@ -26,6 +27,21 @@ export async function POST(request: Request) {
   const { data: session } = await auth.getSession();
   if (!session?.user) {
     return NextResponse.json({ error: "Debes iniciar sesión." }, { status: 401 });
+  }
+
+  // El alta de clínicas está cerrada al público: las veterinarias dejan una
+  // solicitud en la landing y es el administrador quien crea la cuenta. Antes
+  // cualquier usuario logueado podía abrir una clínica y usarla gratis para
+  // siempre, sin plan ni pago.
+  const admin = await esAdminActual();
+  if (!admin.ok) {
+    return NextResponse.json(
+      {
+        error:
+          "El alta de clínicas la gestiona el equipo de VetBarrio. Deja tu solicitud en /para-clinicas.",
+      },
+      { status: 403 },
+    );
   }
 
   const input = createClinicSchema.safeParse(await request.json().catch(() => null));
@@ -60,6 +76,10 @@ export async function POST(request: Request) {
         district: input.data.district || null,
         city: input.data.city || "Lima",
         description: input.data.description || null,
+        // Nace activa porque solo un administrador puede llegar aquí: la
+        // aprobación ya ocurrió al decidir crearla.
+        status: "active",
+        approvedAt: new Date(),
       });
 
       // El nombre del dueño se guarda en `people`; `display_name` se deriva.
