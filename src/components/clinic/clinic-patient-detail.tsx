@@ -498,12 +498,6 @@ export function ClinicPatientDetail({
                           {dateFormatter.format(new Date(entry.createdAt))}
                         </span>
                       </div>
-                      {/* Solo se pinta la nota libre si hay algo escrito: en
-                          las consultas nuevas suele estar vacía y un párrafo
-                          en blanco ensucia la ficha. */}
-                      {entry.body?.trim() ? (
-                        <p className="mt-2 whitespace-pre-line text-sm leading-6">{entry.body}</p>
-                      ) : null}
                       {/* SOAP. Se muestra únicamente lo que el veterinario
                           rellenó: una ficha con cuatro apartados vacíos dice
                           menos que una con dos llenos. */}
@@ -516,6 +510,15 @@ export function ClinicPatientDetail({
                             </div>
                           ))}
                         </dl>
+                      ) : null}
+                      {/* Nota libre. Va después del SOAP y solo si aporta algo
+                          distinto: en las fichas migradas `body` y `objective`
+                          son el mismo texto, y pintarlo dos veces se lee como
+                          dos hallazgos cuando es uno. */}
+                      {entry.body?.trim() && entry.body.trim() !== entry.objective?.trim() ? (
+                        <p className="mt-3 whitespace-pre-line border-t border-[#e6efe9] pt-2 text-sm leading-6">
+                          {entry.body}
+                        </p>
                       ) : null}
                       {/* Plan estructurado: cada línea con su dosis y duración.
                           Se distingue del texto libre para poder leerlo como
