@@ -75,9 +75,16 @@ export async function reclamarAdminSiCorresponde(
   return true;
 }
 
-/** KPIs del panel: lo que un dueño de SaaS necesita ver de un vistazo. */
+/**
+ * KPIs del panel: lo que un dueño de SaaS necesita ver de un vistazo.
+ *
+ * Hay dos recuentos de personas a proposito: `cuentas` son filas en
+ * `neon_auth.user` (alguien creo un login) y `usuarios` son filas en
+ * `user_profiles` (alguien completo sus datos). La diferencia es abandono en el
+ * registro y por eso se muestra aparte en vez de mezclarla.
+ */
 export async function estadisticasPlataforma() {
-  const [clinicas, solicitudes, miembros, usuarios] = await Promise.all([
+  const [clinicas, solicitudes, miembros, usuarios, cuentas] = await Promise.all([
     db
       .select({ status: clinics.status, plan: clinics.plan, total: sqlCount() })
       .from(clinics)
@@ -88,6 +95,7 @@ export async function estadisticasPlataforma() {
       .groupBy(clinicRequests.status),
     db.select({ total: sqlCount() }).from(clinicMembers),
     db.select({ total: sqlCount() }).from(userProfiles),
+    db.execute(sql`select count(*)::int as total from neon_auth."user"`),
   ]);
 
   const porEstado = (estado: string) =>
@@ -95,6 +103,11 @@ export async function estadisticasPlataforma() {
 
   const porEstadoSolicitud = (estado: string) =>
     solicitudes.find((s) => s.status === estado)?.total ?? 0;
+
+  const totalCuentas = Number(
+    (cuentas as unknown as Array<{ total: number }>)[0]?.total ?? 0,
+  );
+  const totalPerfiles = usuarios[0]?.total ?? 0;
 
   return {
     clinicasTotal: clinicas.reduce((sum, c) => sum + c.total, 0),
@@ -104,7 +117,11 @@ export async function estadisticasPlataforma() {
     solicitudesNuevas: porEstadoSolicitud("nueva"),
     solicitudesAprobadas: porEstadoSolicitud("aprobada"),
     solicitudesRechazadas: porEstadoSolicitud("rechazada"),
-    usuarios: usuarios[0]?.total ?? 0,
+    solicitudesTotal: solicitudes.reduce((sum, s) => sum + s.total, 0),
+    cuentas: totalCuentas,
+    usuarios: totalPerfiles,
+    /** Cuentas creadas cuyo perfil nunca se guardó. */
+    abandonados: Math.max(0, totalCuentas - totalPerfiles),
     miembros: miembros[0]?.total ?? 0,
     planes: clinicas
       .filter((c) => c.status === "active")
@@ -176,4 +193,113 @@ export async function contarSolicitudesNuevas(): Promise<number> {
     .from(clinicRequests)
     .where(and(eq(clinicRequests.status, "nueva"), isNull(clinicRequests.createdClinicId)));
   return row?.total ?? 0;
+}
+
+/** Una fila de actividad por clínica: qué está pasando de verdad dentro. */
+export type UsoClinica = {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+  plan: string | null;
+  createdAt: Date;
+  approvedAt: Date | null;
+  pacientes: number;
+  miembros: number;
+  consultas: number;
+  citas: number;
+  /** Fecha de la última consulta registrada, en ISO, o null si nunca hubo. */
+  ultimaConsulta: string | null;
+};
+
+/**
+ * Uso real de cada clínica.
+ *
+ * Tres subconsultas correlacionadas en vez de un join con GROUP BY: con joins
+ * encadenados hay que contar `distinct` y las filas se multiplican entre si,
+ * que es la forma habitual de que un panel mienta.
+ */
+export async function usoPorClinica(): Promise<UsoClinica[]> {
+  const filas = await db
+    .select({
+      id: clinics.id,
+      name: clinics.name,
+      slug: clinics.slug,
+      status: clinics.status,
+      plan: clinics.plan,
+      createdAt: clinics.createdAt,
+      approvedAt: clinics.approvedAt,
+      pacientes: sql<number>`(select count(*)::int from clinic_patients cp where cp.clinic_id = ${clinics.id})`,
+      miembros: sql<number>`(select count(*)::int from clinic_members cm where cm.clinic_id = ${clinics.id})`,
+      consultas: sql<number>`(select count(*)::int from clinical_entries ce where ce.clinic_id = ${clinics.id})`,
+      citas: sql<number>`(select count(*)::int from appointments ap where ap.clinic_id = ${clinics.id})`,
+      ultimaConsulta: sql<string | null>`(select max(ce.created_at)::text from clinical_entries ce where ce.clinic_id = ${clinics.id})`,
+    })
+    .from(clinics)
+    .orderBy(desc(clinics.createdAt));
+
+  return filas.map((f) => ({
+    ...f,
+    pacientes: Number(f.pacientes),
+    miembros: Number(f.miembros),
+    consultas: Number(f.consultas),
+    citas: Number(f.citas),
+    ultimaConsulta: f.ultimaConsulta ?? null,
+  }));
+}
+
+export type UsuarioAdmin = {
+  userId: string;
+  email: string;
+  nombre: string | null;
+  /** Tiene fila en `user_profiles`: completó el registro. */
+  tienePerfil: boolean;
+  esAdmin: boolean;
+  esPersonalDeClinica: boolean;
+  clinicas: string[];
+  createdAt: Date | null;
+};
+
+/**
+ * Todas las cuentas, con o sin perfil.
+ *
+ * Se lee de `neon_auth.user` y no de `user_profiles` a propósito: quien se
+ * registró y no completó sus datos también existe y hay que poder verlo, o el
+ * panel diría que hay menos gente de la que se registró.
+ */
+export async function listUsuariosAdmin(): Promise<UsuarioAdmin[]> {
+  const filas = await db.execute(sql`
+    select
+      u.id::text as user_id,
+      u.email,
+      u."createdAt" as created_at,
+      (up.user_id is not null) as tiene_perfil,
+      coalesce(up.is_platform_admin, false) as es_admin,
+      coalesce((up.given_names || ' ' || up.surnames), null) as nombre,
+      coalesce(ca.nombres, array[]::text[]) as clinicas
+    from neon_auth."user" u
+    left join user_profiles up on up.user_id = u.id::text
+    left join lateral (
+      select array_agg(c.name order by c.name) as nombres
+      from clinic_members cm
+      join clinics c on c.id = cm.clinic_id
+      where cm.user_id::text = u.id::text
+    ) ca on true
+    order by u."createdAt" desc
+    limit 500
+  `);
+
+  return (filas as unknown as Array<Record<string, unknown>>).map((f) => {
+    const clinicas = (f.clinicas as string[] | null) ?? [];
+    return {
+      userId: String(f.user_id),
+      email: String(f.email),
+      nombre: (f.nombre as string | null) ?? null,
+      tienePerfil: Boolean(f.tiene_perfil),
+      esAdmin: Boolean(f.es_admin),
+      esPersonalDeClinica: clinicas.length > 0,
+      clinicas,
+      createdAt: f.created_at ? new Date(f.created_at as string) : null,
+    };
+  });
 }

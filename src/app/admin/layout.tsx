@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Building2, Inbox, LayoutDashboard } from "lucide-react";
+import { Building2, Inbox, LayoutDashboard, Users } from "lucide-react";
 
 import { AdminSignOut } from "@/components/platform/admin-sign-out";
 import { auth } from "@/lib/auth/server";
@@ -49,6 +49,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <Link className="ad-nav-link" href="/admin/clinicas">
             <Building2 size={17} aria-hidden="true" />
             Clínicas
+          </Link>
+          <Link className="ad-nav-link" href="/admin/usuarios">
+            <Users size={17} aria-hidden="true" />
+            Usuarios
           </Link>
         </nav>
 

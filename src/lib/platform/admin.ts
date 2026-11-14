@@ -124,3 +124,30 @@ export const money = (soles: number) =>
     currency: "PEN",
     maximumFractionDigits: 0,
   }).format(soles);
+
+/**
+ * Cuentas que se registraron y nunca guardaron su perfil.
+ *
+ * Se calcula aparte y no con un `count(*) filter` porque las dos cifras vienen
+ * de tablas distintas con dueños distintos (Neon Auth y la nuestra), y aquí
+ * interesa que la resta nunca dé negativo si una migración deja las tablas
+ * temporalmente desalineadas.
+ */
+export function cuentasAbandonadas(cuentas: number, perfiles: number): number {
+  return Math.max(0, cuentas - perfiles);
+}
+
+/** Porcentaje entero de cuentas con perfil completo. 0 si no hay cuentas. */
+export function porcentajeConPerfil(cuentas: number, perfiles: number): number {
+  if (cuentas <= 0) return 0;
+  return Math.round((perfiles / cuentas) * 100);
+}
+
+/** Porcentaje entero de solicitudes aprobadas. null si no llegó ninguna. */
+export function porcentajeConversion(
+  total: number,
+  aprobadas: number,
+): number | null {
+  if (total <= 0) return null;
+  return Math.round((aprobadas / total) * 100);
+}

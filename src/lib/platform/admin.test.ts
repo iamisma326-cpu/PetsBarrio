@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   PLANES,
   clinicaOperativa,
+  cuentasAbandonadas,
+  porcentajeConPerfil,
+  porcentajeConversion,
   esAdminDePlataforma,
   money,
   normalizarEmail,
@@ -111,5 +114,47 @@ describe("money", () => {
     expect(texto).toContain("1");
     expect(texto).toContain("690");
     expect(texto).not.toContain(",00");
+  });
+});
+
+describe("cuentasAbandonadas", () => {
+  it("resta los perfiles de las cuentas", () => {
+    expect(cuentasAbandonadas(10, 5)).toBe(5);
+  });
+
+  it("no da negativo si un perfil aparece sin su cuenta", () => {
+    // Puede pasar entre migraciones o si se borra una cuenta y queda el perfil.
+    expect(cuentasAbandonadas(3, 5)).toBe(0);
+  });
+
+  it("es 0 cuando todos completaron sus datos", () => {
+    expect(cuentasAbandonadas(7, 7)).toBe(0);
+  });
+});
+
+describe("porcentajeConPerfil", () => {
+  it("redondea al entero", () => {
+    expect(porcentajeConPerfil(10, 5)).toBe(50);
+    expect(porcentajeConPerfil(3, 2)).toBe(67);
+  });
+
+  it("es 0 sin cuentas, no NaN ni 100", () => {
+    expect(porcentajeConPerfil(0, 0)).toBe(0);
+    expect(porcentajeConPerfil(-1, 0)).toBe(0);
+  });
+
+  it("es 100 cuando todas completaron", () => {
+    expect(porcentajeConPerfil(4, 4)).toBe(100);
+  });
+});
+
+describe("porcentajeConversion", () => {
+  it("da null sin solicitudes, para poder mostrar otro texto", () => {
+    expect(porcentajeConversion(0, 0)).toBeNull();
+  });
+
+  it("calcula el porcentaje de aprobadas", () => {
+    expect(porcentajeConversion(4, 1)).toBe(25);
+    expect(porcentajeConversion(2, 2)).toBe(100);
   });
 });
