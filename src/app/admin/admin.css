@@ -535,3 +535,192 @@
   font-size: 13px;
   color: #5b6172;
 }
+
+/* ── Gráfica de registros por mes ─────────────────────────────── */
+.ad-chart-legend {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: #5b6172;
+  margin-bottom: 14px;
+}
+
+.ad-chart-legend span::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  margin-right: 6px;
+}
+
+.ad-chart-legend .lg-ok::before {
+  background: #1f8a4c;
+}
+
+.ad-chart-legend .lg-alt::before {
+  background: #7aa7e0;
+}
+
+.ad-chart-plot {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 190px;
+  padding-top: 18px;
+  border-bottom: 1px solid #e6e8ec;
+  overflow-x: auto;
+}
+
+.ad-chart-col {
+  display: flex;
+  flex: 1 0 28px;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 100%;
+  min-width: 28px;
+}
+
+.ad-chart-bars {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  height: 100%;
+}
+
+.ad-chart-bar {
+  position: relative;
+  width: 12px;
+  min-height: 2px;
+  border-radius: 3px 3px 0 0;
+  transition: opacity 0.15s ease;
+}
+
+.ad-chart-bar-cuentas {
+  background: #1f8a4c;
+}
+
+.ad-chart-bar-perfiles {
+  background: #7aa7e0;
+}
+
+/* Un mes sin altas igual necesita una marca visible, o parece que falta.
+ * El `min-height` de `.ad-chart-bar` ya lo garantiza: una barra con
+ * `height:0%` sigue midiendo 2px. */
+
+.ad-chart-bar span {
+  position: absolute;
+  top: -17px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  font-weight: 600;
+  color: #3c4250;
+}
+
+.ad-chart-label {
+  margin-top: 8px;
+  font-size: 11px;
+  color: #737a8a;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* ── Buscador y filtros ───────────────────────────────────────── */
+.ad-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0 12px;
+}
+
+.ad-search {
+  position: relative;
+  flex: 1 1 260px;
+  display: flex;
+  align-items: center;
+}
+
+.ad-search-icon {
+  position: absolute;
+  left: 11px;
+  color: #8b92a1;
+  pointer-events: none;
+}
+
+.ad-search-input {
+  width: 100%;
+  padding: 9px 34px 9px 34px;
+  border: 1px solid #dcdfe5;
+  border-radius: 9px;
+  font-size: 14px;
+  background: #fff;
+  color: #16181d;
+}
+
+.ad-search-input:focus {
+  outline: 2px solid #1f8a4c;
+  outline-offset: -1px;
+  border-color: #1f8a4c;
+}
+
+.ad-search-clear {
+  position: absolute;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: #eceef2;
+  color: #4a5160;
+  cursor: pointer;
+}
+
+.ad-search-clear:hover {
+  background: #e0e3e9;
+}
+
+.ad-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ad-filter {
+  padding: 7px 12px;
+  border: 1px solid #dcdfe5;
+  border-radius: 999px;
+  background: #fff;
+  font-size: 13px;
+  color: #4a5160;
+  cursor: pointer;
+}
+
+.ad-filter:hover {
+  border-color: #b9bfca;
+}
+
+.ad-filter-active {
+  background: #1f8a4c;
+  border-color: #1f8a4c;
+  color: #fff;
+  font-weight: 600;
+}
+
+.ad-result-count {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: #737a8a;
+}
+
+.ad-tag-warn {
+  background: #fff1d6;
+  color: #8a5a00;
+  margin-left: 4px;
+}

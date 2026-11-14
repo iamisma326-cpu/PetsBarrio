@@ -268,7 +268,10 @@ export type UsuarioAdmin = {
  * panel diría que hay menos gente de la que se registró.
  */
 export async function listUsuariosAdmin(): Promise<UsuarioAdmin[]> {
-  const filas = await db.execute(sql`
+  // `db.execute()` con node-postgres devuelve un `QueryResult`, no un array:
+  // las filas viven en `.rows`. Desestructurarlo sin `.rows` compila (el cast
+  // lo permite) pero revienta en runtime con "filas.map is not a function".
+  const { rows: filas } = await db.execute(sql`
     select
       u.id::text as user_id,
       u.email,
@@ -289,7 +292,7 @@ export async function listUsuariosAdmin(): Promise<UsuarioAdmin[]> {
     limit 500
   `);
 
-  return (filas as unknown as Array<Record<string, unknown>>).map((f) => {
+  return (filas as Array<Record<string, unknown>>).map((f) => {
     const clinicas = (f.clinicas as string[] | null) ?? [];
     return {
       userId: String(f.user_id),
@@ -300,6 +303,65 @@ export async function listUsuariosAdmin(): Promise<UsuarioAdmin[]> {
       esPersonalDeClinica: clinicas.length > 0,
       clinicas,
       createdAt: f.created_at ? new Date(f.created_at as string) : null,
+    };
+  });
+}
+
+export type MesRegistros = {
+  /** Clave ordenable `YYYY-MM`. */
+  mes: string;
+  /** Etiqueta corta para el eje, ya en español. */
+  etiqueta: string;
+  cuentas: number;
+  perfiles: number;
+};
+
+/**
+ * Altas por mes de los últimos `meses` meses.
+ *
+ * Se rellenan los meses vacíos a propósito: si solo se pintan los meses con
+ * altas, dos puntos separados por un hueco parecen consecutivos y la gráfica
+ * insinúa un crecimiento que no existió.
+ */
+export async function registrosPorMes(meses = 12): Promise<MesRegistros[]> {
+  const { rows: filas } = await db.execute(sql`
+    with rango as (
+      select generate_series(
+        date_trunc('month', now()) - (${meses - 1} || ' months')::interval,
+        date_trunc('month', now()),
+        '1 month'::interval
+      ) as mes
+    ),
+    cuentas as (
+      select date_trunc('month', u."createdAt") as mes, count(*)::int as total
+      from neon_auth."user" u group by 1
+    ),
+    perfiles as (
+      select date_trunc('month', up.created_at) as mes, count(*)::int as total
+      from user_profiles up group by 1
+    )
+    select
+      to_char(r.mes, 'YYYY-MM') as mes,
+      coalesce(c.total, 0) as cuentas,
+      coalesce(p.total, 0) as perfiles
+    from rango r
+    left join cuentas c on c.mes = r.mes
+    left join perfiles p on p.mes = r.mes
+    order by r.mes
+  `);
+
+  const formato = new Intl.DateTimeFormat("es-PE", { month: "short" });
+
+  return (filas as Array<{ mes: string; cuentas: number; perfiles: number }>).map((f) => {
+    // `mes` viene como YYYY-MM; el día 2 evita saltos de zona horaria al
+    // construir la fecha en UTC.
+    const [anio, mes] = f.mes.split("-").map(Number);
+    const etiqueta = formato.format(new Date(Date.UTC(anio, mes - 1, 2)));
+    return {
+      mes: f.mes,
+      etiqueta: `${etiqueta.replace(".", "")} ${String(anio).slice(2)}`,
+      cuentas: Number(f.cuentas),
+      perfiles: Number(f.perfiles),
     };
   });
 }

@@ -9,10 +9,12 @@ import {
   Wand2,
 } from "lucide-react";
 
+import { RegistrosChart } from "@/components/platform/registros-chart";
 import { PLANES, money, porcentajeConversion, porcentajeConPerfil } from "@/lib/platform/admin";
 import {
   estadisticasPlataforma,
   listSolicitudes,
+  registrosPorMes,
   usoPorClinica,
 } from "@/lib/platform/admin-server";
 
@@ -25,10 +27,11 @@ const fecha = new Intl.DateTimeFormat("es-PE", {
 });
 
 export default async function AdminHomePage() {
-  const [stats, solicitudes, uso] = await Promise.all([
+  const [stats, solicitudes, uso, porMes] = await Promise.all([
     estadisticasPlataforma(),
     listSolicitudes(),
     usoPorClinica(),
+    registrosPorMes(),
   ]);
 
   const nuevas = solicitudes.filter((s) => s.status === "nueva").slice(0, 5);
@@ -137,6 +140,16 @@ export default async function AdminHomePage() {
         <p className="ad-kpi-note" style={{ marginTop: 12 }}>
           <Link href="/admin/usuarios">Ver el detalle de usuarios</Link>
         </p>
+      </section>
+
+      {/* ── Registros por mes ────────────────────────────────────── */}
+      <section className="ad-card">
+        <h2 className="ad-card-title">Registros por mes</h2>
+        <p className="ad-card-sub">
+          Altas de los últimos doce meses. Los meses sin movimiento también aparecen: si se
+          saltaran, dos puntos separados por un hueco parecerían consecutivos.
+        </p>
+        <RegistrosChart datos={porMes} />
       </section>
 
       {/* ── Uso real del sistema ─────────────────────────────────── */}
