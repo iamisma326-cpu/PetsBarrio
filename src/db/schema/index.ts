@@ -220,6 +220,20 @@ export const pets = pgTable(
     birthDate: date("birth_date", { mode: "string" }),
     birthYear: integer("birth_year"),
     weightKg: numeric("weight_kg", { precision: 5, scale: 2 }),
+    // Sexo y esterilización se piden en cualquier historia clínica; en texto
+    // libre no se pueden filtrar ni contar.
+    sexCode: varchar("sex_code", { length: 10 }),
+    neutered: boolean("neutered"),
+    microchip: varchar("microchip", { length: 40 }),
+    color: varchar("color", { length: 60 }),
+    /**
+     * active / inactive / deceased.
+     *
+     * `archivedAt` no distingue "se mudó" de "murió": son dos cosas con
+     * consecuencias distintas y meterlas en el mismo campo obliga a leer las
+     * notas para saber qué pasó.
+     */
+    lifeStatus: varchar("life_status", { length: 12 }).notNull().default("active"),
     allergies: varchar("allergies", { length: 500 }),
     medicalConditions: varchar("medical_conditions", { length: 500 }),
     notes: varchar("notes", { length: 500 }),
@@ -234,6 +248,19 @@ export const pets = pgTable(
       columns: [table.breedCode, table.speciesCode],
       foreignColumns: [petBreeds.code, petBreeds.speciesCode],
     }),
+    // El microchip es único cuando existe: dos mascotas con el mismo número es
+    // siempre un error de tecleo, y detectarlo después cuesta una búsqueda.
+    uniqueIndex("pets_microchip_unique")
+      .on(table.microchip)
+      .where(sql`${table.microchip} IS NOT NULL`),
+    check(
+      "pets_sex_valid",
+      sql`${table.sexCode} IS NULL OR ${table.sexCode} IN ('male', 'female', 'unknown')`,
+    ),
+    check(
+      "pets_life_status_valid",
+      sql`${table.lifeStatus} IN ('active', 'inactive', 'deceased')`,
+    ),
     check("pets_birth_details_exclusive", sql`${table.birthDate} IS NULL OR ${table.birthYear} IS NULL`),
     check("pets_birth_year_valid", sql`${table.birthYear} IS NULL OR ${table.birthYear} BETWEEN 1900 AND 2100`),
     check("pets_weight_kg_valid", sql`${table.weightKg} IS NULL OR (${table.weightKg} > 0 AND ${table.weightKg} <= 200)`),
@@ -776,6 +803,71 @@ export const internamientoSignos = pgTable(
  * veterinario pide "hemograma + bioquímica" en el mismo envío y espera un solo
  * resultado.
  */
+/**
+ * Planes preventivos: antipulgas y desparasitación.
+ *
+ * No son solo un registro clínico: son una venta recurrente. Cada aplicación
+ * lleva su producto, su cadencia y su próxima fecha, y de ahí sale el aviso.
+ * Una sola tabla para los dos tipos porque el flujo es idéntico; separarlas
+ * obligaría a duplicar formulario, validaciones y aviso.
+ */
+export const preventiveTreatments = pgTable(
+  "preventive_treatments",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    petId: uuid("pet_id")
+      .notNull()
+      .references(() => pets.id, { onDelete: "cascade" }),
+    kind: varchar("kind", { length: 20 }).notNull(),
+    // En la práctica se aplican dos productos a la vez: pipeta + collar, o
+    // desparasitante interno + externo.
+    productId: uuid("product_id").references(() => clinicProducts.id, { onDelete: "set null" }),
+    productName: varchar("product_name", { length: 160 }).notNull(),
+    complementaryProductId: uuid("complementary_product_id").references(() => clinicProducts.id, {
+      onDelete: "set null",
+    }),
+    complementaryName: varchar("complementary_name", { length: 160 }),
+    frequencyDays: integer("frequency_days"),
+    appliedAt: timestamp("applied_at", { withTimezone: true }).notNull(),
+    nextDueAt: timestamp("next_due_at", { withTimezone: true }),
+    nextProductName: varchar("next_product_name", { length: 160 }),
+    weightKg: numeric("weight_kg", { precision: 5, scale: 2 }),
+    // Observaciones del día. Los cuatro campos de texto del competidor
+    // (anamnesis, heces, apetito, color) caben aquí sin crear columnas que
+    // use una sola clínica.
+    anamnesis: varchar("anamnesis", { length: 1000 }),
+    feces: varchar("feces", { length: 40 }),
+    appetite: varchar("appetite", { length: 20 }),
+    notes: varchar("notes", { length: 1000 }),
+    memberId: uuid("member_id").references(() => clinicMembers.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("preventive_treatments_clinic_due_idx").on(table.clinicId, table.nextDueAt),
+    index("preventive_treatments_pet_idx").on(table.clinicId, table.petId, table.appliedAt),
+    check(
+      "preventive_treatments_kind_valid",
+      sql`${table.kind} IN ('antipulgas', 'desparasitacion')`,
+    ),
+    check(
+      "preventive_treatments_product_name_valid",
+      sql`length(btrim(${table.productName})) >= 2`,
+    ),
+    check(
+      "preventive_treatments_frequency_valid",
+      sql`${table.frequencyDays} IS NULL OR (${table.frequencyDays} BETWEEN 1 AND 1095)`,
+    ),
+    check(
+      "preventive_treatments_appetite_valid",
+      sql`${table.appetite} IS NULL OR ${table.appetite} IN ('ausente', 'disminuido', 'normal', 'aumentado')`,
+    ),
+  ],
+);
+
 /** Tratamientos administrados durante el internamiento. */
 export const internamientoTratamientos = pgTable(
   "internamiento_tratamientos",

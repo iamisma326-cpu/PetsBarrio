@@ -21,6 +21,9 @@ const TABS: Tab[] = [
   // Vacunas va junto a Pacientes: es trabajo clínico del día (a quién le
   // toca el refuerzo), no administración del negocio.
   { segment: "/vacunas", label: "Vacunas" },
+  // Los planes preventivos van junto a Vacunas: los tres son el mismo tipo de
+  // trabajo recurrente y se buscan en el mismo momento.
+  { segment: "/preventivos", label: "Preventivos" },
   // Laboratorio va junto a Vacunas: también es trabajo clínico de seguimiento
   // (qué falta por volver), no administración.
   { segment: "/laboratorio", label: "Laboratorio" },
