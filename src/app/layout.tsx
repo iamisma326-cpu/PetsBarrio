@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Fraunces, JetBrains_Mono, Manrope } from "next/font/google";
 
+import { ClientErrorReporter } from "@/components/client-error-reporter";
+
 import "./globals.css";
 import "./landing-petshope.css";
 
@@ -38,7 +40,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="es"
       className={`${manrope.variable} ${fraunces.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <ClientErrorReporter />
+        {children}
+      </body>
     </html>
   );
 }

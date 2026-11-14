@@ -29,7 +29,7 @@ export default async function AdminUsuariosPage() {
       <div className="ad-kpis">
         <div className="ad-kpi">
           <div className="ad-kpi-label">
-            <Users size={14} aria-hidden="true" /> Cuentas creadas
+            <span className="ad-kpi-ico"><Users size={13} aria-hidden="true" /></span> Cuentas creadas
           </div>
           <div className="ad-kpi-value">{stats.cuentas}</div>
           <div className="ad-kpi-note">Incluye registros sin completar</div>
@@ -37,7 +37,7 @@ export default async function AdminUsuariosPage() {
 
         <div className="ad-kpi">
           <div className="ad-kpi-label">
-            <UserRound size={14} aria-hidden="true" /> Con datos completos
+            <span className="ad-kpi-ico"><UserRound size={13} aria-hidden="true" /></span> Con datos completos
           </div>
           <div className="ad-kpi-value">{stats.usuarios}</div>
           <div className="ad-kpi-note">Guardaron su perfil</div>
@@ -45,7 +45,7 @@ export default async function AdminUsuariosPage() {
 
         <div className={`ad-kpi${stats.abandonados > 0 ? " ad-kpi-warn" : ""}`}>
           <div className="ad-kpi-label">
-            <UserRound size={14} aria-hidden="true" /> Sin completar
+            <span className="ad-kpi-ico"><UserRound size={13} aria-hidden="true" /></span> Sin completar
           </div>
           <div className="ad-kpi-value">{stats.abandonados}</div>
           <div className="ad-kpi-note">
@@ -57,7 +57,7 @@ export default async function AdminUsuariosPage() {
 
         <div className="ad-kpi">
           <div className="ad-kpi-label">
-            <ShieldCheck size={14} aria-hidden="true" /> Personal de clínica
+            <span className="ad-kpi-ico"><ShieldCheck size={13} aria-hidden="true" /></span> Personal de clínica
           </div>
           <div className="ad-kpi-value">{personal.length}</div>
           <div className="ad-kpi-note">{stats.miembros} miembros en total</div>

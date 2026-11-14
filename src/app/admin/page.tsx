@@ -67,7 +67,7 @@ export default async function AdminHomePage() {
       <div className="ad-kpis">
         <div className={`ad-kpi${stats.solicitudesNuevas > 0 ? " ad-kpi-accent" : ""}`}>
           <div className="ad-kpi-label">
-            <Inbox size={14} aria-hidden="true" /> Solicitudes nuevas
+            <span className="ad-kpi-ico"><Inbox size={13} aria-hidden="true" /></span> Solicitudes nuevas
           </div>
           <div className="ad-kpi-value">{stats.solicitudesNuevas}</div>
           <div className="ad-kpi-note">
@@ -77,7 +77,7 @@ export default async function AdminHomePage() {
 
         <div className="ad-kpi">
           <div className="ad-kpi-label">
-            <Building2 size={14} aria-hidden="true" /> Clínicas usando el sistema
+            <span className="ad-kpi-ico"><Building2 size={13} aria-hidden="true" /></span> Clínicas usando el sistema
           </div>
           <div className="ad-kpi-value">{stats.clinicasActivas}</div>
           <div className="ad-kpi-note">
@@ -88,7 +88,7 @@ export default async function AdminHomePage() {
 
         <div className="ad-kpi">
           <div className="ad-kpi-label">
-            <Clock size={14} aria-hidden="true" /> Sin acceso
+            <span className="ad-kpi-ico"><Clock size={13} aria-hidden="true" /></span> Sin acceso
           </div>
           <div className="ad-kpi-value">{stats.clinicasPendientes + stats.clinicasSuspendidas}</div>
           <div className="ad-kpi-note">
@@ -98,7 +98,7 @@ export default async function AdminHomePage() {
 
         <div className="ad-kpi">
           <div className="ad-kpi-label">
-            <Users size={14} aria-hidden="true" /> Cuentas creadas
+            <span className="ad-kpi-ico"><Users size={13} aria-hidden="true" /></span> Cuentas creadas
           </div>
           <div className="ad-kpi-value">{stats.cuentas}</div>
           <div className="ad-kpi-note">
@@ -108,7 +108,7 @@ export default async function AdminHomePage() {
 
         <div className="ad-kpi ad-kpi-accent">
           <div className="ad-kpi-label">
-            <CheckCircle2 size={14} aria-hidden="true" /> Ingreso anual contratado
+            <span className="ad-kpi-ico"><CheckCircle2 size={13} aria-hidden="true" /></span> Ingreso anual contratado
           </div>
           <div className="ad-kpi-value">{money(ingresoAnual)}</div>
           <div className="ad-kpi-note">Suma de planes activos, sin IGV</div>
@@ -155,7 +155,7 @@ export default async function AdminHomePage() {
       {/* ── Uso real del sistema ─────────────────────────────────── */}
       <section className="ad-card">
         <h2 className="ad-card-title">
-          <Stethoscope size={16} aria-hidden="true" style={{ verticalAlign: "-3px" }} /> Uso
+          <span className="ad-kpi-ico"><Stethoscope size={15} aria-hidden="true" /></span> Uso
           real del sistema
         </h2>
         <p className="ad-card-sub">
@@ -227,7 +227,7 @@ export default async function AdminHomePage() {
       {/* ── Conversión comercial ─────────────────────────────────── */}
       <section className="ad-card">
         <h2 className="ad-card-title">
-          <Wand2 size={16} aria-hidden="true" style={{ verticalAlign: "-3px" }} /> Conversión
+          <span className="ad-kpi-ico"><Wand2 size={15} aria-hidden="true" /></span> Conversión
           de solicitudes
         </h2>
         <p className="ad-card-sub">

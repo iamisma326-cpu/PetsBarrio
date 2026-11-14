@@ -22,7 +22,7 @@ export default async function AdminClinicasPage() {
 
       <section className="ad-card">
         <h2 className="ad-card-title">
-          <Building2 size={16} aria-hidden="true" style={{ verticalAlign: "-3px" }} /> Todos los
+          <span className="ad-kpi-ico"><Building2 size={15} aria-hidden="true" /></span> Todos los
           clientes
         </h2>
         <p className="ad-card-sub">

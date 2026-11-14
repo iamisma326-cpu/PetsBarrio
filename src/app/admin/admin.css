@@ -29,10 +29,9 @@
     radial-gradient(ellipse at 86% 0%, rgb(168 230 207 / 22%), transparent 32rem),
     #f7fbf8;
   color: var(--ad-text);
-  /* El landing declara Poppins/Open Sans pero ninguna está cargada: renderiza
-   * en Arial (el body global). Se usa la misma pila para que el panel y el
-   * landing se vean como la misma familia. */
-  font-family: Arial, Helvetica, sans-serif;
+  /* El landing carga Poppins (títulos) y Open Sans (texto) en globals.css;
+   * el panel usa la misma pareja para que se lean como la misma familia. */
+  font-family: "Open Sans", Arial, Helvetica, sans-serif;
 }
 
 /* ── Barra lateral ────────────────────────────────────────────────── */
@@ -74,6 +73,7 @@
 .ad-brand strong {
   display: block;
   color: #fff;
+  font-family: Poppins, "Open Sans", Arial, sans-serif;
   font-size: 1rem;
   line-height: 1.2;
 }
@@ -87,7 +87,7 @@
 
 .ad-nav {
   display: grid;
-  gap: 4px;
+  gap: 5px;
 }
 
 .ad-nav-link {
@@ -171,11 +171,23 @@
 }
 
 .ad-title {
+  font-family: Poppins, "Open Sans", Arial, sans-serif;
   font-size: 1.7rem;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.03em;
   margin: 0 0 6px;
   color: var(--ad-text);
+}
+
+/* Firma del landing: subrayado corto con el gradiente primario bajo el H1. */
+.ad-title::after {
+  content: "";
+  display: block;
+  width: 56px;
+  height: 4px;
+  margin-top: 10px;
+  border-radius: 999px;
+  background: var(--ad-gradient-mix);
 }
 
 .ad-sub {
@@ -217,7 +229,7 @@
 .ad-kpi-label {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--ad-text-light);
@@ -226,32 +238,62 @@
   margin-bottom: 12px;
 }
 
+/* Chip de icono: mismo tratamiento que los iconos de beneficio del landing
+ * (recuadro menta redondeado) en lugar de un glifo suelto en gris. */
+.ad-kpi-ico {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--ad-bg-light);
+  color: var(--ad-secondary);
+}
+
 .ad-kpi-value {
+  font-family: Poppins, "Open Sans", Arial, sans-serif;
   font-size: 2.1rem;
   font-weight: 700;
   line-height: 1;
   color: var(--ad-secondary);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 .ad-kpi-note {
   font-size: 0.79rem;
-  color: #8a9aa4;
+  color: var(--ad-text-light);
   margin-top: 8px;
 }
 
+/* Tarjeta destacada: el acento del landing es relleno con gradiente, no un
+ * borde más grueso que hace parecer que la tarjeta está seleccionada. */
 .ad-kpi-accent {
-  border-color: var(--ad-accent-2);
-  background: linear-gradient(160deg, var(--ad-bg-light), #ffffff 70%);
-  box-shadow: 0 6px 18px rgba(46, 204, 113, 0.12);
+  border-color: transparent;
+  background: var(--ad-gradient-mix);
+  box-shadow: 0 10px 26px rgba(39, 174, 96, 0.35);
 }
 
 .ad-kpi-accent::before {
+  background: rgb(255 255 255 / 45%);
   opacity: 1;
 }
 
+.ad-kpi-accent .ad-kpi-label {
+  color: rgb(255 255 255 / 85%);
+}
+
+.ad-kpi-accent .ad-kpi-ico {
+  background: rgb(255 255 255 / 18%);
+  color: #fff;
+}
+
 .ad-kpi-accent .ad-kpi-value {
-  color: var(--ad-secondary);
+  color: #fff;
+}
+
+.ad-kpi-accent .ad-kpi-note {
+  color: rgb(255 255 255 / 78%);
 }
 
 /* ── Tarjetas y tablas ──────────────────────────────────────────── */
@@ -266,16 +308,29 @@
 }
 
 .ad-card-title {
+  font-family: Poppins, "Open Sans", Arial, sans-serif;
   font-size: 1.05rem;
   font-weight: 700;
+  letter-spacing: -0.01em;
   margin: 0 0 5px;
   color: var(--ad-text);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+/* Mismo chip de icono que los KPI, para los títulos de tarjeta. */
+.ad-card-title .ad-kpi-ico {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
 }
 
 .ad-card-sub {
   font-size: 0.87rem;
   color: var(--ad-text-light);
   margin: 0 0 18px;
+  line-height: 1.55;
 }
 
 .ad-table-scroll {
@@ -320,7 +375,7 @@
 }
 
 .ad-table tbody tr:hover td {
-  background: #fafdfb;
+  background: var(--ad-bg-light);
 }
 
 .ad-table tbody tr:last-child td {
@@ -440,7 +495,7 @@
 
 .ad-request-meta {
   font-size: 0.78rem;
-  color: #8a9aa4;
+  color: var(--ad-text-light);
   margin-top: 3px;
 }
 
@@ -576,8 +631,10 @@
   background: var(--ad-gradient-mix);
 }
 
+/* La parte "sin completar" usa menta claro de la paleta (no un dorado que no
+ * existe en el landing): la barra se lee como progreso hacia el verde. */
 .ad-split-rest {
-  background: #e0b64a;
+  background: var(--ad-accent-1);
 }
 
 .ad-split-legend {
@@ -603,7 +660,11 @@
 }
 
 .ad-split-legend .lg-warn::before {
-  background: #e0b64a;
+  background: var(--ad-accent-1);
+}
+
+.ad-split-legend .lg-warn {
+  color: var(--ad-text-light);
 }
 
 /* ── Cifras en línea dentro de una tarjeta ──────────────────── */
@@ -621,9 +682,11 @@
 }
 
 .ad-inline-stats strong {
+  font-family: Poppins, "Open Sans", Arial, sans-serif;
   font-size: 24px;
   line-height: 1.1;
   color: var(--ad-secondary);
+  letter-spacing: -0.02em;
 }
 
 .ad-inline-stats span {
@@ -736,6 +799,7 @@
   top: -18px;
   left: 50%;
   transform: translateX(-50%);
+  font-family: Poppins, "Open Sans", Arial, sans-serif;
   font-size: 11px;
   font-weight: 700;
   color: var(--ad-text);
