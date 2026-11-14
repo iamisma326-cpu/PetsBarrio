@@ -10,6 +10,14 @@ DELETE FROM invoice_lines WHERE clinic_id IN (SELECT id FROM clinics WHERE slug 
 DELETE FROM clinical_entries WHERE clinic_id IN (SELECT id FROM clinics WHERE slug = 'veterinaria-huellitas-demo');
 DELETE FROM appointments WHERE clinic_id IN (SELECT id FROM clinics WHERE slug = 'veterinaria-huellitas-demo');
 DELETE FROM clinic_patients WHERE clinic_id IN (SELECT id FROM clinics WHERE slug = 'veterinaria-huellitas-demo');
+DELETE FROM clinic_owners WHERE clinic_id IN (SELECT id FROM clinics WHERE slug = 'veterinaria-huellitas-demo');
+-- Las personas de los tutores demo se borran por id fijo: si se dejaran, el
+-- siguiente arranque insertaría duplicados con los mismos nombres.
+DELETE FROM people WHERE id IN (
+  'a1000000-0000-4000-8000-000000000001',
+  'a1000000-0000-4000-8000-000000000002',
+  'a1000000-0000-4000-8000-000000000003'
+);
 DELETE FROM clinic_services WHERE clinic_id IN (SELECT id FROM clinics WHERE slug = 'veterinaria-huellitas-demo');
 DELETE FROM clinic_members WHERE clinic_id IN (SELECT id FROM clinics WHERE slug = 'veterinaria-huellitas-demo');
 DELETE FROM clinics WHERE slug = 'veterinaria-huellitas-demo';
@@ -60,6 +68,32 @@ VALUES
   ('c0000000-0000-4000-8000-000000000001', 'Control postoperatorio', 'otro', 0, 20, true);
 
 -- ----------------------------------------------------------------------
+-- Tutores de los pacientes
+-- ----------------------------------------------------------------------
+--
+-- Cada mascota necesita un tutor con teléfono: sin `clinic_owners` la ficha
+-- no puede ofrecer WhatsApp (recetas, portal del historial y resultados de
+-- laboratorio), y en la demo esos botones se quedaban sin destinatario.
+--
+-- El número es el mismo para los tres y es real: se usa para probar el envío.
+-- `phone_kind` no es decorativo, la restricción `clinic_owners_phone_pair_
+-- consistent` lo exige junto al par país/número.
+INSERT INTO people (id, given_names, paternal_surname, maternal_surname)
+VALUES
+  ('a1000000-0000-4000-8000-000000000001', 'Carlos', 'Mendoza', 'Ríos'),
+  ('a1000000-0000-4000-8000-000000000002', 'Ana', 'Quispe', 'Torres'),
+  ('a1000000-0000-4000-8000-000000000003', 'Luis', 'Ramírez', 'Soto');
+
+INSERT INTO clinic_owners (id, clinic_id, person_id, phone_country_code, phone_national, phone_kind)
+VALUES
+  ('a2000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001',
+   'a1000000-0000-4000-8000-000000000001', '51', '934707514', 'mobile'),
+  ('a2000000-0000-4000-8000-000000000002', 'c0000000-0000-4000-8000-000000000001',
+   'a1000000-0000-4000-8000-000000000002', '51', '934707514', 'mobile'),
+  ('a2000000-0000-4000-8000-000000000003', 'c0000000-0000-4000-8000-000000000001',
+   'a1000000-0000-4000-8000-000000000003', '51', '934707514', 'mobile');
+
+-- ----------------------------------------------------------------------
 -- Mascotas del tutor demo
 -- ----------------------------------------------------------------------
 INSERT INTO pets (id, owner_id, name, species_code, breed_code, birth_date, weight_kg, allergies, medical_conditions)
@@ -74,16 +108,17 @@ VALUES
 -- ----------------------------------------------------------------------
 -- Pacientes de la clínica
 -- ----------------------------------------------------------------------
-INSERT INTO clinic_patients (clinic_id, pet_id, primary_vet_member_id, file_number, chronic_notes, status)
+INSERT INTO clinic_patients (clinic_id, pet_id, primary_vet_member_id, clinic_owner_id, file_number, chronic_notes, status)
 VALUES
   ('c0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000001',
-   'c1000000-0000-4000-8000-000000000001', 'HC-0001',
+   'c1000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000001', 'HC-0001',
    'Dermatitis alérgica estacional. Evitar alimento con pollo.', 'active'),
   ('c0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000002',
-   'c1000000-0000-4000-8000-000000000001', 'HC-0002', NULL, 'active'),
+   'c1000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000002', 'HC-0002', NULL, 'active'),
   -- Tercer paciente de ejemplo
   ('c0000000-0000-4000-8000-000000000001', 'ecff0fe4-47b2-459c-b94b-543c10771667',
-   'c1000000-0000-4000-8000-000000000001', 'HC-0003', 'Sobrepeso. Plan de reducción iniciado.', 'active');
+   'c1000000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000003', 'HC-0003',
+   'Sobrepeso. Plan de reducción iniciado.', 'active');
 
 -- ----------------------------------------------------------------------
 -- Historia clínica
