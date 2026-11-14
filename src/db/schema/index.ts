@@ -6,6 +6,7 @@ import {
   foreignKey,
   integer,
   index,
+  jsonb,
   numeric,
   pgTable,
   primaryKey,
@@ -803,6 +804,95 @@ export const internamientoSignos = pgTable(
  * veterinario pide "hemograma + bioquímica" en el mismo envío y espera un solo
  * resultado.
  */
+/**
+ * Triaje: cómo llegó el paciente, antes de que lo vea el veterinario.
+ *
+ * Va aparte de `clinicalEntries` porque un triaje existe aunque no llegue a
+ * haber consulta: si el paciente se va sin ser atendido, el registro de cómo
+ * llegó sigue siendo información clínica válida.
+ */
+export const triages = pgTable(
+  "triages",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    petId: uuid("pet_id")
+      .notNull()
+      .references(() => pets.id, { onDelete: "cascade" }),
+    clinicalEntryId: uuid("clinical_entry_id").references(() => clinicalEntries.id, {
+      onDelete: "set null",
+    }),
+    appointmentId: uuid("appointment_id").references(() => appointments.id, { onDelete: "set null" }),
+    attendedByMemberId: uuid("attended_by_member_id").references(() => clinicMembers.id, {
+      onDelete: "set null",
+    }),
+    attendedAt: timestamp("attended_at", { withTimezone: true }).notNull().defaultNow(),
+    status: varchar("status", { length: 16 }).notNull().default("pendiente"),
+    weightKg: numeric("weight_kg", { precision: 5, scale: 2 }),
+    temperatureC: numeric("temperature_c", { precision: 4, scale: 1 }),
+    fcLpm: integer("fc_lpm"),
+    frRpm: integer("fr_rpm"),
+    tllcSegundos: integer("tllc_segundos"),
+    hydration: varchar("hydration", { length: 20 }),
+    painScore: integer("pain_score"),
+    // Listas de hallazgos por sistema. Un mismo sistema puede tener varios a
+    // la vez (alopecia Y costras Y pulgas) y un campo de texto libre no se
+    // puede contar.
+    eyes: jsonb("eyes"),
+    ears: jsonb("ears"),
+    skin: jsonb("skin"),
+    mouth: jsonb("mouth"),
+    coat: jsonb("coat"),
+    // Recomendaciones del técnico: trabajo pendiente, no diagnóstico.
+    recommendations: jsonb("recommendations"),
+    notes: varchar("notes", { length: 1000 }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("triages_clinic_day_idx").on(table.clinicId, table.attendedAt),
+    index("triages_pet_idx").on(table.clinicId, table.petId, table.attendedAt),
+    check(
+      "triages_status_valid",
+      sql`${table.status} IN ('pendiente', 'atendido', 'descartado')`,
+    ),
+    check(
+      "triages_hydration_valid",
+      sql`${table.hydration} IS NULL OR ${table.hydration} IN ('normal', 'leve', 'moderada', 'severa')`,
+    ),
+    // La escala de dolor va de 0 a 10; fuera de ahí es un error de tecleo y no
+    // un dolor extremo.
+    check(
+      "triages_pain_valid",
+      sql`${table.painScore} IS NULL OR (${table.painScore} BETWEEN 0 AND 10)`,
+    ),
+    // Rango amplio a propósito: marcar como alarma 39.2 en un gato entrenaría
+    // al personal a ignorar las alarmas.
+    check(
+      "triages_temperature_valid",
+      sql`${table.temperatureC} IS NULL OR (${table.temperatureC} BETWEEN 30 AND 45)`,
+    ),
+    check(
+      "triages_weight_valid",
+      sql`${table.weightKg} IS NULL OR (${table.weightKg} > 0 AND ${table.weightKg} <= 200)`,
+    ),
+    check(
+      "triages_fc_valid",
+      sql`${table.fcLpm} IS NULL OR (${table.fcLpm} BETWEEN 20 AND 400)`,
+    ),
+    check(
+      "triages_fr_valid",
+      sql`${table.frRpm} IS NULL OR (${table.frRpm} BETWEEN 4 AND 200)`,
+    ),
+    check(
+      "triages_tllc_valid",
+      sql`${table.tllcSegundos} IS NULL OR (${table.tllcSegundos} BETWEEN 1 AND 10)`,
+    ),
+  ],
+);
+
 /**
  * Planes preventivos: antipulgas y desparasitación.
  *

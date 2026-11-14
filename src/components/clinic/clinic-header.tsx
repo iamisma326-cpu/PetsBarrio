@@ -24,6 +24,9 @@ const TABS: Tab[] = [
   // Los planes preventivos van junto a Vacunas: los tres son el mismo tipo de
   // trabajo recurrente y se buscan en el mismo momento.
   { segment: "/preventivos", label: "Preventivos" },
+  // Triaje va antes de Pacientes: es el primer contacto del día con el
+  // paciente y se usa antes de abrir la ficha.
+  { segment: "/triaje", label: "Triaje" },
   // Laboratorio va junto a Vacunas: también es trabajo clínico de seguimiento
   // (qué falta por volver), no administración.
   { segment: "/laboratorio", label: "Laboratorio" },
