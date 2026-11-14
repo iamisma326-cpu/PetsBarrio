@@ -17,6 +17,10 @@ export default auth.middleware({
     // Formulario de solicitud de acceso. Es público por definición: lo usa
     // gente que aún no se ha registrado.
     "/api/clinic-requests",
+    // Guardar el perfil justo después de registrarse. El proxy redirigía aquí
+    // al login, y un preflight redirigido rompe CORS: el navegador ve un error
+    // de red en vez del 401 real. La ruta ya comprueba la sesión.
+    "/api/profile",
     // Boleta pública por enlace. La autorización es el token, no la sesión:
     // el tutor la abre desde WhatsApp y puede no tener cuenta.
     "/b",
