@@ -255,3 +255,44 @@ describe("buildStayMessage", () => {
     expect(texto.toLowerCase()).toContain("recoger");
   });
 });
+
+// ── Integración del descuento con el cobro ────────────────────────────────
+//
+// Estas pruebas cubren la regla de negocio, no la transacción: lo que puede
+// salir mal es aplicar un descuento caducado, dos veces, o más que el subtotal.
+
+describe("descuento aplicado a un cobro", () => {
+  const VIGENTE: DescuentoAplicable = {
+    ...DESCUENTO,
+    code: "BIENVENIDO",
+    kind: "porcentaje",
+    value: 1000,
+  };
+
+  it("un código válido descuenta el porcentaje sobre el subtotal", () => {
+    expect(validarDescuento(VIGENTE, HOY, "mixto")).toEqual({ ok: true });
+    expect(montoDescuento(VIGENTE, 34000)).toBe(3400);
+  });
+
+  it("el monto nunca deja el cobro en negativo", () => {
+    const total = 500;
+    const descuento = montoDescuento({ ...VIGENTE, kind: "monto", value: 9999 }, total);
+    expect(descuento).toBe(total);
+    expect(total - descuento).toBe(0);
+  });
+
+  it("un código caducado no se aplica aunque el cajero insista", () => {
+    const caducado = { ...VIGENTE, validUntil: "2026-01-01" };
+    expect(validarDescuento(caducado, HOY, "mixto")).toEqual({ ok: false, motivo: "vencido" });
+  });
+
+  it("un código agotado no se aplica una vez más", () => {
+    const agotado = { ...VIGENTE, maxUses: 1, usedCount: 1 };
+    expect(validarDescuento(agotado, HOY, "mixto")).toEqual({ ok: false, motivo: "agotado" });
+  });
+
+  it("el último uso disponible sí se aplica", () => {
+    const ultimo = { ...VIGENTE, maxUses: 1, usedCount: 0 };
+    expect(validarDescuento(ultimo, HOY, "mixto")).toEqual({ ok: true });
+  });
+});

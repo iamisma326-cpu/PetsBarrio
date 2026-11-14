@@ -13,6 +13,8 @@ import {
 } from "@/lib/clinic/cash";
 import { isShareFilter, type ShareFilter } from "@/lib/clinic/share-read";
 import { discountStockForInvoice, findProductForClinic } from "@/lib/clinic/inventory";
+import { consumirDescuento, resolverDescuento } from "@/lib/clinic/operations-server";
+import { todayInLima } from "@/lib/clinic/batch-format";
 import { createInvoiceSchema } from "@/lib/validation/clinic";
 
 export const runtime = "nodejs";
@@ -123,7 +125,30 @@ export async function POST(
     (total, line) => total + line.quantity * line.unitPriceCents,
     0,
   );
-  const discountCents = input.data.discountCents;
+  // El descuento lo decide el servidor. Si viene un código, manda la regla
+  // guardada y `discountCents` se ignora: si se aceptara el número del
+  // navegador, bastaría con cambiarlo para vaciar la caja.
+  let discountCents = input.data.discountCents;
+  let discountId: string | null = null;
+
+  if (input.data.discountCode) {
+    const alcance: "servicios" | "productos" | "mixto" = "mixto";
+    const resuelto = await resolverDescuento({
+      clinicId,
+      code: input.data.discountCode,
+      subtotalCents,
+      alcance,
+      hoy: todayInLima(),
+    });
+
+    if (!resuelto.ok) {
+      return NextResponse.json({ error: resuelto.error }, { status: 400 });
+    }
+
+    discountCents = resuelto.montoCents;
+    discountId = resuelto.discountId;
+  }
+
   if (discountCents > subtotalCents) {
     return NextResponse.json(
       { error: "El descuento no puede ser mayor que el subtotal del cobro." },
@@ -225,6 +250,10 @@ export async function POST(
       // El stock se descuenta solo al cobrar. Un comprobante pendiente puede
       // anularse o no pagarse nunca; descontar inventario por algo que no se
       // vendió dejaría el almacén corto para otras ventas.
+      // Un descuento solo se consume cuando el cobro se completa: emitir un
+      // comprobante pendiente y anularlo no debe gastar un uso de la promo.
+      if (willPayNow && discountId) await consumirDescuento(tx, discountId);
+
       if (willPayNow) await discountStockForInvoice(tx, {
         clinicId,
         memberId: access.memberId,

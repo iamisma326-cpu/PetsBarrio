@@ -441,6 +441,12 @@ export const createInvoiceSchema = z.object({
     .min(1, "Agrega al menos un servicio al cobro.")
     .max(50, "Un comprobante no puede tener más de 50 líneas."),
   discountCents: z.number().int().min(0).max(100_000_00).default(0),
+  /**
+   * Código de descuento. Si viene, el servidor calcula el monto a partir de la
+   * regla guardada y sustituye `discountCents`: el cajero no puede escribirlo a
+   * mano, porque entonces el tope de usos y la vigencia no se respetarían.
+   */
+  discountCode: z.string().trim().max(40).optional(),
   paymentMethod: z.enum(PAYMENT_METHOD_VALUES).optional(),
   /**
    * `draft` emite el comprobante sin cobrarlo (para que el cliente lo pague

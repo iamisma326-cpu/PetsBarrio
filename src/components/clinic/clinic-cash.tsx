@@ -200,6 +200,9 @@ export function ClinicCash({
   }>({ items: [], totalCents: 0 });
   const [showCharge, setShowCharge] = useState(false);
   const [emitAsPending, setEmitAsPending] = useState(false);
+  // Código de descuento escrito en caja. Si hay uno, el servidor manda y el
+  // monto manual se deshabilita para que no se sumen dos descuentos.
+  const [codigoDescuento, setCodigoDescuento] = useState("");
   const [closing, setClosing] = useState(false);
   const [voiding, setVoiding] = useState<string | null>(null);
   // Un comprobante puede tener varias líneas: consulta + vacuna + antipulgas
@@ -365,6 +368,10 @@ export function ClinicCash({
         body: JSON.stringify({
           lines: cleanLines,
           discountCents: solesToCents(String(form.get("discount") ?? "0")),
+          // El código manda sobre el monto escrito: el servidor recalcula el
+          // descuento con la regla guardada y así no se puede saltar el tope de
+          // usos ni la vigencia escribiendo un número a mano.
+          ...(codigoDescuento.trim() ? { discountCode: codigoDescuento.trim() } : {}),
           paymentMethod: String(form.get("paymentMethod") ?? "efectivo"),
           status: emitAsPending ? "draft" : "paid",
         }),
@@ -375,6 +382,7 @@ export function ClinicCash({
         return;
       }
       formEl.reset();
+      setCodigoDescuento("");
       setLines([{ key: "l1", description: "", quantity: "1", price: "" }]);
       setShowCharge(false);
       setEmitAsPending(false);
@@ -1042,10 +1050,25 @@ export function ClinicCash({
                 </strong>
               </p>
             </div>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-4">
               <label className="block">
                 <span className="field-label">Descuento (S/)</span>
-                <input name="discount" className="field-control" placeholder="0.00" defaultValue="0" />
+                <input
+                  name="discount"
+                  className="field-control"
+                  placeholder="0.00"
+                  defaultValue="0"
+                  disabled={codigoDescuento.trim().length > 0}
+                />
+              </label>
+              <label className="block">
+                <span className="field-label">Código de descuento</span>
+                <input
+                  className="field-control font-mono uppercase"
+                  placeholder="Opcional"
+                  value={codigoDescuento}
+                  onChange={(event) => setCodigoDescuento(event.target.value.toUpperCase())}
+                />
               </label>
               <label className="block">
                 <span className="field-label">Método de pago</span>

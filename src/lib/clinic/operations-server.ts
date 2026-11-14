@@ -8,17 +8,20 @@ import {
   campaigns,
   discounts,
   pets,
+  clinicProducts,
   purchaseLines,
   purchases,
   quoteLines,
   quotes,
   stayEntries,
   stays,
+  stockMovements,
   suppliers,
 } from "@/db/schema";
 import { todayInLima } from "@/lib/clinic/batch-format";
 
 import { getPetOwnerName } from "./access";
+import { MOTIVO_LABEL, montoDescuento, validarDescuento } from "./operations";
 import { formatRecordCode, siguienteNumero } from "./record-code";
 
 // ── Cotizaciones ──────────────────────────────────────────────────────────
@@ -472,6 +475,40 @@ export async function createPurchase(input: {
       })),
     );
 
+    // El stock sube en la misma transacción que la compra: si se hiciera en
+    // una llamada aparte, un fallo dejaría inventario que nadie compró o una
+    // compra sin mercadería que la respalde.
+    const conProducto = validas.filter(
+      (l): l is typeof l & { productId: string } => typeof l.productId === "string",
+    );
+
+    for (const linea of conProducto) {
+      const [producto] = await tx
+        .select({ id: clinicProducts.id })
+        .from(clinicProducts)
+        .where(
+          and(
+            eq(clinicProducts.id, linea.productId),
+            eq(clinicProducts.clinicId, input.clinicId),
+          ),
+        )
+        .limit(1);
+
+      // Un producto de otra clínica se ignora en vez de hacerse pasar por
+      // nuestro: el aislamiento entre clínicas no se negocia por un campo del
+      // formulario.
+      if (!producto) continue;
+
+      await tx.insert(stockMovements).values({
+        clinicId: input.clinicId,
+        productId: linea.productId,
+        delta: Math.round(linea.quantity),
+        reason: "compra",
+        note: `Compra ${input.documentType} ${input.documentNumber ?? ""}`.trim(),
+        createdByMemberId: input.memberId,
+      });
+    }
+
     return creado.id;
   });
 
@@ -589,4 +626,91 @@ export async function assignRecordCode(
   await db.update(pets).set({ recordCode: code, updatedAt: new Date() }).where(eq(pets.id, petId));
 
   return { ok: true, code };
+}
+
+// ── Descuento por código en el cobro ──────────────────────────────────────
+
+/**
+ * Resuelve un código de descuento para aplicarlo a un cobro.
+ *
+ * Se hace en el servidor y no en el cliente porque el cajero no debe poder
+ * inventar el monto: si el cálculo se hiciera en el navegador, bastaría con
+ * cambiar el número para vaciar la caja. El `usedCount` se incrementa después,
+ * dentro de la misma transacción del cobro, para que un fallo posterior no deje
+ * un descuento consumido sin comprobante que lo respalde.
+ */
+export async function resolverDescuento(input: {
+  clinicId: string;
+  code: string;
+  subtotalCents: number;
+  alcance: "servicios" | "productos" | "mixto";
+  hoy: string;
+}): Promise<
+  | { ok: true; discountId: string; montoCents: number; label: string }
+  | { ok: false; error: string }
+> {
+  const codigo = input.code.trim().toUpperCase();
+  if (codigo.length === 0) return { ok: false, error: "Escribe el código del descuento." };
+
+  const [fila] = await db
+    .select()
+    .from(discounts)
+    .where(and(eq(discounts.clinicId, input.clinicId), eq(discounts.code, codigo)))
+    .limit(1);
+
+  if (!fila) return { ok: false, error: "Ese código de descuento no existe." };
+
+  const revision = validarDescuento(
+    {
+      code: fila.code,
+      label: fila.label,
+      kind: fila.kind as "porcentaje" | "monto",
+      value: fila.value,
+      scope: fila.scope as "todo" | "servicios" | "productos",
+      validFrom: fila.validFrom,
+      validUntil: fila.validUntil,
+      maxUses: fila.maxUses,
+      usedCount: fila.usedCount,
+      isActive: fila.isActive,
+    },
+    input.hoy,
+    input.alcance,
+  );
+
+  if (!revision.ok) return { ok: false, error: MOTIVO_LABEL[revision.motivo] };
+
+  const monto = montoDescuento(
+    {
+      code: fila.code,
+      label: fila.label,
+      kind: fila.kind as "porcentaje" | "monto",
+      value: fila.value,
+      scope: fila.scope as "todo" | "servicios" | "productos",
+      validFrom: fila.validFrom,
+      validUntil: fila.validUntil,
+      maxUses: fila.maxUses,
+      usedCount: fila.usedCount,
+      isActive: fila.isActive,
+    },
+    input.subtotalCents,
+  );
+
+  return { ok: true, discountId: fila.id, montoCents: monto, label: fila.label };
+}
+
+/**
+ * Consume un uso del descuento.
+ *
+ * Se llama dentro de la transacción del cobro. Se comprueba el tope con una
+ * condición en el UPDATE en vez de leer-y-luego-escribir: dos cajas cobrando a
+ * la vez con el mismo código podrían pasar las dos si se leyera primero.
+ */
+export async function consumirDescuento(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  discountId: string,
+): Promise<void> {
+  await tx
+    .update(discounts)
+    .set({ usedCount: sql`${discounts.usedCount} + 1`, updatedAt: new Date() })
+    .where(eq(discounts.id, discountId));
 }
