@@ -32,6 +32,14 @@ export default async function ClinicPatientsPage({ params }: PageProps<"/clinica
           <p className="mt-2 text-sm text-muted sm:text-base">
             Cada mascota conserva su pasaporte. Aquí ves las atenciones que registró tu clínica.
           </p>
+          <p className="mt-3 text-sm">
+            <a
+              href={`/clinica/${clinicId}/importar`}
+              className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 hover:text-emerald-800"
+            >
+              ¿Vienes de historias en papel o de una hoja de cálculo? Impórtalos desde Excel →
+            </a>
+          </p>
         </div>
         <ClinicPatients clinicId={clinicId} canWrite={access.role === "owner" || access.role === "vet"} />
       </section>

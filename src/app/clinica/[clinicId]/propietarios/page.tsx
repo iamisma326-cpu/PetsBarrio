@@ -38,6 +38,14 @@ export default async function ClinicOwnersPage({ params }: PageProps<"/clinica/[
             Los tutores se editan una sola vez: si cambian de teléfono, el cambio alcanza a todas
             sus mascotas y a los avisos por WhatsApp.
           </p>
+          <p className="mt-3 text-sm">
+            <a
+              href={`/clinica/${clinicId}/importar`}
+              className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 hover:text-emerald-800"
+            >
+              ¿Tienes tus tutores en una hoja de cálculo? Impórtalos desde Excel →
+            </a>
+          </p>
         </div>
 
         {sinTutor > 0 ? (
