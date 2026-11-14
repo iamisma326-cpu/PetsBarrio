@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Check, MessageCircle, X } from "lucide-react";
 
-import { ClinicRequestForm } from "@/components/platform/clinic-request-form";
 import { PLANES, money } from "@/lib/platform/admin";
 import { WHATSAPP_COMERCIAL_VISIBLE, whatsappUrl } from "@/lib/platform/whatsapp";
 
@@ -52,9 +51,9 @@ export default function ParaClinicasPage() {
           </p>
 
           <div className="pc-hero-actions">
-            <a className="ph-btn ph-btn-primary" href="#solicitar">
+            <Link className="ph-btn ph-btn-primary" href="/contacto?tema=clinicas">
               Solicitar acceso
-            </a>
+            </Link>
             <a
               className="ph-btn ph-btn-outline"
               href={whatsappDirecto}
@@ -131,9 +130,9 @@ export default function ParaClinicasPage() {
                     ))}
                   </ul>
 
-                  <a className="pc-plan-cta ph-btn ph-btn-primary" href="#solicitar">
+                  <Link className="pc-plan-cta ph-btn ph-btn-primary" href="/contacto?tema=clinicas">
                     Solicitar este plan
-                  </a>
+                  </Link>
                 </article>
               );
             })}
@@ -190,22 +189,34 @@ export default function ParaClinicasPage() {
         </div>
       </section>
 
-      {/* ── Solicitud ─────────────────────────────────────────────── */}
+      {/* ── Llamado a contactar ───────────────────────────────────── */}
       <section className="pc-section pc-section-alt" id="solicitar">
         <div className="pc-wrap">
           <h2 className="pc-section-title">Solicita el acceso</h2>
           <p className="pc-section-sub">
             Las clínicas se incorporan con acompañamiento, así que revisamos cada solicitud
-            antes de crear la cuenta. Déjanos tus datos y te escribimos.
+            antes de crear la cuenta. Cuéntanos cómo trabajan hoy y te proponemos el plan.
           </p>
 
-          <div className="pc-form-card">
-            <h3 className="pc-form-title">Datos de tu clínica</h3>
-            <p className="pc-form-sub">
-              Toma menos de un minuto. Al enviar se abre un chat de WhatsApp con tu solicitud
-              ya escrita.
-            </p>
-            <ClinicRequestForm />
+          {/*
+            El formulario vive en /contacto. Aquí solo se enlaza: tener dos
+            formularios con los mismos campos obliga a mantener dos copias y
+            deja al visitante sin saber cuál es el bueno.
+          */}
+          <div className="pc-hero-actions">
+            <Link className="ph-btn ph-btn-primary" href="/contacto?tema=clinicas">
+              Solicitar acceso
+            </Link>
+            <a
+              className="ph-btn ph-btn-outline"
+              href={whatsappUrl(
+                "Hola, quiero información sobre el sistema para mi clínica veterinaria.",
+              )}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Escribir a WhatsApp
+            </a>
           </div>
         </div>
       </section>
@@ -265,9 +276,9 @@ export default function ParaClinicasPage() {
             sistema con tus propios casos.
           </p>
           <div className="pc-hero-actions">
-            <a className="ph-btn ph-btn-primary" href="#solicitar">
+            <Link className="ph-btn ph-btn-primary" href="/contacto?tema=clinicas">
               Solicitar acceso
-            </a>
+            </Link>
             <Link className="ph-btn ph-btn-outline" href="/">
               Soy tutor de mascota
             </Link>

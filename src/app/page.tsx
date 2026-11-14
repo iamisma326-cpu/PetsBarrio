@@ -3,21 +3,19 @@ import Image from "next/image";
 import {
   ArrowRight,
   CalendarCheck,
-  Clock,
   FileHeart,
   Heart,
-  Mail,
-  MapPin,
   QrCode,
   Search,
   ShieldCheck,
   Sparkles,
+  MessageCircle,
   Stethoscope,
   Syringe,
 } from "lucide-react";
 
-import { LandingContactForm } from "@/components/landing-contact-form";
 import { LandingFooter } from "@/components/landing-chrome";
+import { WHATSAPP_COMERCIAL_VISIBLE, whatsappUrl } from "@/lib/platform/whatsapp";
 import { LandingNav } from "@/components/landing-nav";
 import { LandingSplash } from "@/components/landing-splash";
 import { LandingStats } from "@/components/landing-stats";
@@ -331,67 +329,29 @@ export default function Home() {
       <section className="ph-section ph-contact" id="contacto">
         <div className="ph-container">
           <div className="ph-section-header reveal-on-scroll">
-            <span className="ph-section-badge">Contacto</span>
+            <span className="ph-section-badge">
+              <MessageCircle size={14} aria-hidden="true" /> Contacto
+            </span>
             <h2 className="ph-section-title">¿Tienes alguna pregunta?</h2>
             <p className="ph-section-description">
-              Escríbenos y cuéntanos cómo podemos ayudarte con el pasaporte de
-              tu mascota.
+              Escríbenos por WhatsApp y te respondemos. Si prefieres contarnos
+              con calma, usa el formulario de contacto.
             </p>
           </div>
 
-          <div className="ph-contact-grid">
-            <div className="ph-contact-info reveal-on-scroll">
-              <div className="ph-contact-card">
-                <div className="ph-contact-icon"><MapPin size={24} aria-hidden="true" /></div>
-                <div className="ph-contact-details">
-                  <h4>Ubicación</h4>
-                  <p>Lima, Perú</p>
-                </div>
-              </div>
-              <div className="ph-contact-card">
-                <div className="ph-contact-icon"><Mail size={24} aria-hidden="true" /></div>
-                <div className="ph-contact-details">
-                  <h4>Email</h4>
-                  <p>hola@vetbarrio.pe</p>
-                </div>
-              </div>
-              <div className="ph-contact-card">
-                <div className="ph-contact-icon"><Clock size={24} aria-hidden="true" /></div>
-                <div className="ph-contact-details">
-                  <h4>Horario de respuesta</h4>
-                  <p>Lun - Sáb: 8:00 - 20:00</p>
-                </div>
-              </div>
-              <div className="ph-contact-social">
-                <h4>Síguenos</h4>
-                <div className="ph-social-links">
-                  <a href="#" className="ph-social-link" aria-label="Facebook">
-                    <Heart size={18} aria-hidden="true" />
-                  </a>
-                  <a href="#" className="ph-social-link" aria-label="Instagram">
-                    <Sparkles size={18} aria-hidden="true" />
-                  </a>
-                  <a href="#" className="ph-social-link" aria-label="Comunidad">
-                    <QrCode size={18} aria-hidden="true" />
-                  </a>
-                </div>
-              </div>
-            </div>
-
-            <div className="ph-contact-form-wrapper reveal-on-scroll reveal-delay-1">
-              <LandingContactForm />
-            </div>
-          </div>
-
-          <div className="ph-contact-map reveal-on-scroll">
-            <iframe
-              src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3901.980720582058!2d-77.0428137!3d-12.0560437!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x9105c8b5d35b1111%3A0x1234567890abcdef!2sLima%2C%20Per%C3%BA!5e0!3m2!1ses!2spe!4v1701234567890"
-              height="400"
-              title="Mapa de Lima, Perú"
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-              allowFullScreen
-            />
+          <div className="ph-clinics-actions reveal-on-scroll">
+            <a
+              className="ph-btn ph-btn-primary"
+              href={whatsappUrl("Hola, tengo una consulta sobre VetBarrio.")}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <MessageCircle size={17} aria-hidden="true" />
+              {WHATSAPP_COMERCIAL_VISIBLE}
+            </a>
+            <Link href="/contacto" className="ph-btn ph-btn-outline">
+              Ir al formulario de contacto
+            </Link>
           </div>
         </div>
       </section>

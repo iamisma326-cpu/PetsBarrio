@@ -8,8 +8,11 @@ const pages = [
   { href: "/#inicio", label: "Inicio" },
   { href: "/#servicios", label: "Servicios" },
   { href: "/#nosotros", label: "Nosotros" },
+  // La oferta para veterinarias va en el menú principal: es una línea de
+  // negocio distinta y no puede quedar escondida al pie de la landing.
+  { href: "/para-clinicas", label: "Para clínicas" },
   { href: "/mascotas-perdidas", label: "Mascotas perdidas" },
-  { href: "/#contacto", label: "Contacto" },
+  { href: "/contacto", label: "Contacto" },
 ];
 
 export function LandingNav({ solid = false }: { solid?: boolean }) {

@@ -24,7 +24,15 @@ const TEMAS: Record<string, string> = {
  * solo mostraba "¡Mensaje enviado!" sin enviar nada, así que quien escribía
  * desde la web se quedaba sin respuesta y sin saberlo.
  */
-export function LandingContactForm() {
+export function LandingContactForm({
+  temaInicial,
+}: {
+  /**
+   * Tema ya elegido por el camino de llegada, para no volver a preguntarlo.
+   * Lo usa /para-clinicas, donde quien escribe ya dijo que es una clínica.
+   */
+  temaInicial?: string;
+} = {}) {
   const [listo, setListo] = useState(false);
   const [urlWhatsapp, setUrlWhatsapp] = useState<string | null>(null);
 
@@ -92,7 +100,7 @@ export function LandingContactForm() {
 
       <div className="ph-form-group">
         <label htmlFor="ph-topic">Tema de interés</label>
-        <select id="ph-topic" name="topic" defaultValue="">
+        <select id="ph-topic" name="topic" defaultValue={temaInicial ?? ""}>
           <option value="">Selecciona un tema</option>
           <option value="pasaporte">Pasaporte digital</option>
           <option value="vacunas">Vacunas y cuidados</option>

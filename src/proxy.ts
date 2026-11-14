@@ -14,6 +14,8 @@ export default auth.middleware({
     // Página comercial del SaaS. La abre alguien que todavía no tiene cuenta:
     // si pidiera sesión, ningún cliente potencial llegaría a la oferta.
     "/para-clinicas",
+    // Página de contacto: la abre cualquiera antes de tener cuenta.
+    "/contacto",
     // Formulario de solicitud de acceso. Es público por definición: lo usa
     // gente que aún no se ha registrado.
     "/api/clinic-requests",
