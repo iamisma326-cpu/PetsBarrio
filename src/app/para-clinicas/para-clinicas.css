@@ -17,7 +17,9 @@
 
 .pc-hero {
   background: linear-gradient(160deg, #f0fff4 0%, #ffffff 60%);
-  padding: 72px 0 56px;
+  /* El header del landing es fijo (~70px de alto); sin este colchón tapa
+   * el eyebrow y el título de la portada. */
+  padding: 132px 0 56px;
   text-align: center;
 }
 
@@ -513,7 +515,7 @@
 
 @media (max-width: 640px) {
   .pc-hero {
-    padding: 52px 0 40px;
+    padding: 96px 0 40px;
   }
 
   .pc-section {

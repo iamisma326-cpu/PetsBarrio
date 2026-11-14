@@ -4,7 +4,10 @@ import { Check, MessageCircle, X } from "lucide-react";
 
 import { PLANES, money } from "@/lib/platform/admin";
 import { WHATSAPP_COMERCIAL_VISIBLE, whatsappUrl } from "@/lib/platform/whatsapp";
+import { LandingFooter } from "@/components/landing-chrome";
+import { LandingNav } from "@/components/landing-nav";
 
+import "@/app/landing-petshope.css";
 import "./para-clinicas.css";
 
 export const metadata: Metadata = {
@@ -38,6 +41,11 @@ export default function ParaClinicasPage() {
 
   return (
     <div className="ph-root pc-root">
+      {/* Header y pie del landing: la página es parte del landing entero.
+       * `solid` porque el hero de esta página es claro y el header transparente
+       * del landing dejaría el logo blanco invisible sobre fondo claro. */}
+      <LandingNav solid />
+
       {/* ── Portada ───────────────────────────────────────────────── */}
       <section className="pc-hero">
         <div className="pc-wrap">
@@ -285,6 +293,8 @@ export default function ParaClinicasPage() {
           </div>
         </div>
       </section>
+
+      <LandingFooter />
     </div>
   );
 }
