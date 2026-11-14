@@ -161,7 +161,33 @@ export const createClinicalEntrySchema = z.object({
     "laboratorio",
   ]),
   title: trimmed(160).min(3, "Escribe un título para la atención."),
-  body: trimmed(4000).min(10, "Describe la atención con un poco más de detalle."),
+  /**
+   * Nota libre. Deja de ser obligatoria para las consultas: ahí el contenido
+   * va en el SOAP, y exigir las dos cosas obligaría al veterinario a escribir
+   * lo mismo dos veces.
+   */
+  body: trimmed(4000).optional(),
+  /**
+   * SOAP de la consulta.
+   *
+   * Los cuatro son opcionales por separado: hay consultas que solo tienen
+   * objetivo (un control de peso) y otras que solo tienen plan (repetir un
+   * tratamiento). Exigir los cuatro llenaría la ficha de texto de relleno.
+   * Lo que sí se exige es que haya algo: eso lo comprueba `hasClinicalContent`
+   * abajo, porque Zod no ve los cuatro campos a la vez en un objeto parcial.
+   */
+  subjective: trimmed(2000).optional(),
+  objective: trimmed(2000).optional(),
+  assessment: trimmed(2000).optional(),
+  /**
+   * Apartado P del SOAP: qué se va a hacer.
+   *
+   * Se llama `planNotes` y no `plan` porque `plan` ya es la lista
+   * estructurada de líneas de tratamiento (fármaco, dosis, frecuencia). Son
+   * dos cosas distintas: el apartado es el razonamiento escrito, las líneas
+   * son lo que se imprime y se cruza con la receta.
+   */
+  planNotes: trimmed(2000).optional(),
   weightKg: z.number().positive().max(200).optional(),
   temperatureC: z.number().min(20).max(50).optional(),
   heartRateBpm: z.number().int().min(20).max(400).optional(),
@@ -187,6 +213,33 @@ export const createClinicalEntrySchema = z.object({
   followUpOn: z.union([z.literal(""), z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/)]).optional(),
   appointmentId: z.string().uuid().optional(),
 });
+
+/**
+ * ¿La atención tiene contenido clínico en algún sitio?
+ *
+ * Es la condición que antes cumplía `body` con su mínimo de caracteres. Ahora
+ * el contenido puede estar repartido entre el SOAP y la nota, así que la
+ * comprobación se hace sobre el conjunto y no sobre un campo.
+ */
+export function hasClinicalContent(entry: {
+  body?: string;
+  subjective?: string;
+  objective?: string;
+  assessment?: string;
+  planNotes?: string;
+  diagnosis?: string;
+  treatment?: string;
+}): boolean {
+  return Boolean(
+    entry.body?.trim() ||
+      entry.subjective?.trim() ||
+      entry.objective?.trim() ||
+      entry.assessment?.trim() ||
+      entry.planNotes?.trim() ||
+      entry.diagnosis?.trim() ||
+      entry.treatment?.trim(),
+  );
+}
 
 /** Cómo llega el paciente a la clínica. */
 export const PATIENT_ORIGINS = ["linked", "walk_in"] as const;

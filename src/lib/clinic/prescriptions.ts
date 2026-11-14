@@ -172,6 +172,8 @@ export async function getPrescriptionDocument(
       personPaternalSurname: people.paternalSurname,
       personMaternalSurname: people.maternalSurname,
       diagnosis: clinicalEntries.diagnosis,
+      // En una consulta nueva el diagnóstico vive en el apartado de análisis.
+      assessment: clinicalEntries.assessment,
       petId: pets.id,
       petName: pets.name,
       speciesCode: pets.speciesCode,
@@ -299,6 +301,6 @@ export async function getPrescriptionDocument(
           ) || null
         : null,
     },
-    diagnosis: row.diagnosis,
+    diagnosis: row.assessment?.trim() || row.diagnosis,
   };
 }

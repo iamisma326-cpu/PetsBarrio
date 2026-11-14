@@ -10,6 +10,7 @@ import { ClinicTimeline } from "./clinic-timeline";
 import { ClinicWeightChart } from "./clinic-weight-chart";
 import { PatientPortal } from "./patient-portal";
 import { PrescriptionForm, PrescriptionList } from "./prescription-form";
+import { soapSections } from "@/lib/clinic/soap";
 
 type Pet = {
   id: string;
@@ -36,6 +37,11 @@ type Entry = {
   entryType: string;
   title: string;
   body: string;
+  subjective: string | null;
+  objective: string | null;
+  assessment: string | null;
+  /** Apartado P del SOAP: el razonamiento escrito. */
+  planNotes: string | null;
   weightKg: string | null;
   temperatureC: string | null;
   heartRateBpm: number | null;
@@ -162,6 +168,10 @@ export function ClinicPatientDetail({
           entryType: String(form.get("entryType") ?? "consulta"),
           title: String(form.get("title") ?? ""),
           body: String(form.get("body") ?? ""),
+          subjective: String(form.get("subjective") ?? ""),
+          objective: String(form.get("objective") ?? ""),
+          assessment: String(form.get("assessment") ?? ""),
+          planNotes: String(form.get("planNotes") ?? ""),
           weightKg: numeric("weightKg"),
           temperatureC: numeric("temperatureC"),
           heartRateBpm: numeric("heartRateBpm"),
@@ -337,15 +347,60 @@ export function ClinicPatientDetail({
               </label>
             </div>
 
+            {/* Los cuatro apartados del SOAP, en el orden en que se piensa
+                una consulta: qué cuenta el tutor, qué se halla al examinar,
+                qué se concluye y qué se va a hacer. */}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block">
+                <span className="field-label">Subjetivo</span>
+                <textarea
+                  name="subjective"
+                  maxLength={2000}
+                  rows={3}
+                  className="field-control"
+                  placeholder="Lo que cuenta el tutor: motivo, anamnesis, evolución…"
+                />
+              </label>
+              <label className="block">
+                <span className="field-label">Objetivo</span>
+                <textarea
+                  name="objective"
+                  maxLength={2000}
+                  rows={3}
+                  className="field-control"
+                  placeholder="Hallazgos del examen físico…"
+                />
+              </label>
+              <label className="block">
+                <span className="field-label">Análisis</span>
+                <textarea
+                  name="assessment"
+                  maxLength={2000}
+                  rows={3}
+                  className="field-control"
+                  placeholder="Diagnósticos diferenciales y diagnóstico…"
+                />
+              </label>
+              <label className="block">
+                <span className="field-label">Plan</span>
+                <textarea
+                  name="planNotes"
+                  maxLength={2000}
+                  rows={3}
+                  className="field-control"
+                  placeholder="Tratamiento, exámenes pedidos y seguimiento…"
+                />
+              </label>
+            </div>
+
             <label className="block">
-              <span className="field-label">Descripción</span>
+              <span className="field-label">Nota libre (opcional)</span>
               <textarea
                 name="body"
-                required
                 maxLength={4000}
-                rows={4}
+                rows={2}
                 className="field-control"
-                placeholder="Hallazgos, procedimiento y recomendaciones…"
+                placeholder="Cualquier cosa que no encaje en los apartados anteriores…"
               />
             </label>
 
@@ -443,21 +498,23 @@ export function ClinicPatientDetail({
                           {dateFormatter.format(new Date(entry.createdAt))}
                         </span>
                       </div>
-                      <p className="mt-2 whitespace-pre-line text-sm leading-6">{entry.body}</p>
-                      {entry.diagnosis || entry.treatment ? (
-                        <dl className="mt-3 grid gap-1 text-sm sm:grid-cols-2">
-                          {entry.diagnosis ? (
-                            <div>
-                              <dt className="text-xs uppercase tracking-wide text-muted">Diagnóstico</dt>
-                              <dd>{entry.diagnosis}</dd>
+                      {/* Solo se pinta la nota libre si hay algo escrito: en
+                          las consultas nuevas suele estar vacía y un párrafo
+                          en blanco ensucia la ficha. */}
+                      {entry.body?.trim() ? (
+                        <p className="mt-2 whitespace-pre-line text-sm leading-6">{entry.body}</p>
+                      ) : null}
+                      {/* SOAP. Se muestra únicamente lo que el veterinario
+                          rellenó: una ficha con cuatro apartados vacíos dice
+                          menos que una con dos llenos. */}
+                      {soapSections(entry).length > 0 ? (
+                        <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                          {soapSections(entry).map((section) => (
+                            <div key={`${entry.id}-soap-${section.key}`}>
+                              <dt className="text-xs uppercase tracking-wide text-muted">{section.label}</dt>
+                              <dd className="mt-0.5 whitespace-pre-line leading-6">{section.value}</dd>
                             </div>
-                          ) : null}
-                          {entry.treatment ? (
-                            <div>
-                              <dt className="text-xs uppercase tracking-wide text-muted">Tratamiento</dt>
-                              <dd>{entry.treatment}</dd>
-                            </div>
-                          ) : null}
+                          ))}
                         </dl>
                       ) : null}
                       {/* Plan estructurado: cada línea con su dosis y duración.

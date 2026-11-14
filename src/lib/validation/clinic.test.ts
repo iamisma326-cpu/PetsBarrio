@@ -6,6 +6,7 @@ import {
   createProductSchema,
   createClinicalEntrySchema,
   createServiceSchema,
+  hasClinicalContent,
   requestAppointmentSchema,
   updateAppointmentSchema,
 } from "./clinic";
@@ -113,8 +114,36 @@ describe("createClinicalEntrySchema", () => {
     expect(createClinicalEntrySchema.safeParse({ ...base, temperatureC: 60 }).success).toBe(false);
   });
 
-  it("exige un cuerpo con detalle suficiente", () => {
-    expect(createClinicalEntrySchema.safeParse({ ...base, body: "bien" }).success).toBe(false);
+  it("acepta una consulta escrita solo en apartados del SOAP", () => {
+    // El cuerpo dejó de ser obligatorio: el contenido de una consulta vive en
+    // el SOAP y exigir las dos cosas obligaría a escribirlo dos veces.
+    const { body: _body, ...sinCuerpo } = base;
+    expect(
+      createClinicalEntrySchema.safeParse({
+        ...sinCuerpo,
+        subjective: "Vómitos de dos días.",
+        assessment: "Gastroenteritis.",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("acepta una atención sin SOAP cuando hay nota libre", () => {
+    const { body: _body, ...sinCuerpo } = base;
+    expect(createClinicalEntrySchema.safeParse({ ...sinCuerpo, body: "Baño medicado." }).success).toBe(true);
+  });
+
+  it("rechaza una atención sin ningún contenido", () => {
+    // Zod no puede comprobarlo porque cada apartado es opcional por separado;
+    // la regla vive en `hasClinicalContent` y la aplica la ruta.
+    const { body: _body, ...sinCuerpo } = base;
+    expect(hasClinicalContent(createClinicalEntrySchema.parse(sinCuerpo))).toBe(false);
+  });
+
+  it("considera contenido clínico cualquier apartado del SOAP", () => {
+    expect(hasClinicalContent({ objective: "Peso 12,4 kg." })).toBe(true);
+    expect(hasClinicalContent({ planNotes: "Repetir en un mes." })).toBe(true);
+    expect(hasClinicalContent({ body: "Observación." })).toBe(true);
+    expect(hasClinicalContent({ subjective: "   " })).toBe(false);
   });
 });
 

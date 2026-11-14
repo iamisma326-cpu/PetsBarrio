@@ -6,7 +6,7 @@ import { clinicalEntries, clinicalPlanLines, clinicMembers, people } from "@/db/
 import { auth } from "@/lib/auth/server";
 import { canWriteClinicalRecords, getClinicAccess, getClinicPatientPet } from "@/lib/clinic/access";
 import { composeDisplayName } from "@/lib/identity/names";
-import { createClinicalEntrySchema } from "@/lib/validation/clinic";
+import { createClinicalEntrySchema, hasClinicalContent } from "@/lib/validation/clinic";
 
 export const runtime = "nodejs";
 
@@ -36,6 +36,10 @@ export async function GET(
       entryType: clinicalEntries.entryType,
       title: clinicalEntries.title,
       body: clinicalEntries.body,
+      subjective: clinicalEntries.subjective,
+      objective: clinicalEntries.objective,
+      assessment: clinicalEntries.assessment,
+      planNotes: clinicalEntries.planNotes,
       weightKg: clinicalEntries.weightKg,
       temperatureC: clinicalEntries.temperatureC,
       heartRateBpm: clinicalEntries.heartRateBpm,
@@ -137,6 +141,17 @@ export async function POST(
   }
 
   const data = input.data;
+
+  // El contenido puede venir repartido entre el SOAP y la nota. Lo que no
+  // puede pasar es guardar una atención vacía: quedaría en la ficha sin
+  // decir nada y sin forma de saber si se perdió lo escrito.
+  if (!hasClinicalContent(data)) {
+    return NextResponse.json(
+      { error: "Escribe al menos un apartado de la consulta (subjetivo, objetivo, análisis o plan)." },
+      { status: 400 },
+    );
+  }
+
   const [entry] = await db
     .insert(clinicalEntries)
     .values({
@@ -146,7 +161,14 @@ export async function POST(
       authorMemberId: access.memberId,
       entryType: data.entryType,
       title: data.title,
-      body: data.body,
+      // `body` es NOT NULL en la tabla. Las atenciones que no son consulta
+      // (notas, estética) siguen usándolo como texto principal; en una
+      // consulta con SOAP se guarda vacío y la ficha lee los apartados.
+      body: data.body?.trim() || "",
+      subjective: data.subjective?.trim() || null,
+      objective: data.objective?.trim() || null,
+      assessment: data.assessment?.trim() || null,
+      planNotes: data.planNotes?.trim() || null,
       weightKg: data.weightKg != null ? data.weightKg.toFixed(2) : null,
       temperatureC: data.temperatureC != null ? data.temperatureC.toFixed(1) : null,
       heartRateBpm: data.heartRateBpm ?? null,

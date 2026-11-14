@@ -223,6 +223,12 @@ export async function buildHistorial(
       occurredAt: clinicalEntries.createdAt,
       title: clinicalEntries.title,
       detail: clinicalEntries.body,
+      // El SOAP es el contenido real de una consulta nueva. `body` queda como
+      // respaldo de las fichas antiguas.
+      subjective: clinicalEntries.subjective,
+      objective: clinicalEntries.objective,
+      assessment: clinicalEntries.assessment,
+      planNotes: clinicalEntries.planNotes,
     })
     .from(clinicalEntries)
     .where(and(eq(clinicalEntries.petId, petId), eq(clinicalEntries.clinicId, clinicId)))
@@ -230,11 +236,16 @@ export async function buildHistorial(
     .limit(500);
 
   for (const r of registros) {
+    // Se prefiere el SOAP; si la ficha es anterior a la migración, el texto
+    // está en `body` y se usa ese.
+    const detalle =
+      [r.subjective, r.objective, r.assessment, r.planNotes].filter(Boolean).join("\n") || r.detail;
+
     entradas.push({
       kind: r.kind,
       occurredAt: r.occurredAt.toISOString(),
       title: r.title,
-      detail: r.detail,
+      detail: detalle,
     });
   }
 

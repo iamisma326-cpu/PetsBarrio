@@ -1611,7 +1611,38 @@ export const clinicalEntries = pgTable(
     examsRequested: varchar("exams_requested", { length: 1000 }),
     /** Atención previa que este control revisa. */
     previousEntryId: uuid("previous_entry_id"),
+    /**
+     * Nota libre de la atención.
+     *
+     * Sigue existiendo para las entradas que no son una consulta (notas,
+     * estética, vacunación) y para el texto que no encaja en ningún apartado
+     * del SOAP. En una consulta lo normal es que los cuatro apartados lo
+     * cubran y esto quede vacío o como resumen.
+     */
     body: varchar("body", { length: 4000 }).notNull(),
+    /**
+     * SOAP: los cuatro apartados de una consulta veterinaria.
+     *
+     * Antes todo esto vivía en `body` y en dos campos sueltos (`diagnosis`,
+     * `treatment`). Como texto libre no se podía contar ni comparar: no había
+     * forma de responder "cuántas dermatitis diagnosticamos este mes" ni de
+     * auditar la calidad de la historia de un veterinario frente a otro.
+     *
+     * S = subjetivo (lo que cuenta el tutor), O = objetivo (hallazgos del
+     * examen y constantes), A = análisis (diagnósticos diferenciales y
+     * diagnóstico), P = plan (tratamiento y seguimiento).
+     */
+    subjective: varchar("subjective", { length: 2000 }),
+    objective: varchar("objective", { length: 2000 }),
+    assessment: varchar("assessment", { length: 2000 }),
+    /**
+     * Apartado P del SOAP, en texto libre.
+     *
+     * La columna se llama `plan_notes` y no `plan` porque `clinical_plan_lines`
+     * ya es el plan estructurado (fármaco, dosis, frecuencia por línea). Este
+     * campo es el razonamiento escrito; aquel es lo que se imprime.
+     */
+    planNotes: varchar("plan_notes", { length: 2000 }),
     weightKg: numeric("weight_kg", { precision: 5, scale: 2 }),
     temperatureC: numeric("temperature_c", { precision: 4, scale: 1 }),
     heartRateBpm: integer("heart_rate_bpm"),
@@ -1622,6 +1653,14 @@ export const clinicalEntries = pgTable(
      * con dificultad respiratoria, que es una de las urgencias más comunes.
      */
     respiratoryRateRpm: integer("respiratory_rate_rpm"),
+    /**
+     * Campos anteriores al SOAP.
+     *
+     * Se conservan porque hay fichas antiguas que solo tienen esto y porque
+     * la migración los copió a `assessment`/`plan` sin borrarlos: si alguien
+     * escribió algo aquí, perderlo sería perder historia clínica. La UI nueva
+     * escribe en el SOAP; quedan como respaldo de lectura.
+     */
     diagnosis: varchar("diagnosis", { length: 1000 }),
     treatment: varchar("treatment", { length: 1000 }),
     followUpOn: date("follow_up_on", { mode: "string" }),
