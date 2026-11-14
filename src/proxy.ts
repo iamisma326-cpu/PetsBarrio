@@ -14,6 +14,10 @@ export default auth.middleware({
     // Boleta pública por enlace. La autorización es el token, no la sesión:
     // el tutor la abre desde WhatsApp y puede no tener cuenta.
     "/b",
+    // Historial clínico por enlace (portal del tutor). Igual que la boleta, la
+    // autorización es el token: el tutor lo abre desde WhatsApp sin cuenta.
+    "/h",
+    "/r",
     "/api/lost-found",
     "/api/clinics/directory",
     // Catálogo de especies y razas: datos de referencia, sin información personal.
