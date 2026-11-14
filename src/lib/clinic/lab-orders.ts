@@ -5,6 +5,8 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
   clinicMembers,
+  clinicOwners,
+  clinicPatients,
   labOrderLines,
   labOrders,
   people,
@@ -19,6 +21,8 @@ export type LabOrderSummary = {
   petId: string;
   petName: string;
   ownerName: string | null;
+  /** Teléfono del tutor listo para `wa.me`, o null si no tiene. */
+  ownerPhone: string | null;
   labName: string | null;
   status: LabStatus;
   requestedOn: string;
@@ -64,11 +68,30 @@ export async function listLabOrders(
       requestedOn: labOrders.requestedOn,
       notes: labOrders.notes,
       requestedBy: author,
+      // El teléfono se trae en la misma consulta, por el camino del tutor de la
+      // clínica (`clinic_patients.clinic_owner_id`). Pedirlo por pedido sería
+      // un viaje a la base por cada fila de la lista.
+      ownerPhoneCountry: clinicOwners.phoneCountryCode,
+      ownerPhoneNational: clinicOwners.phoneNational,
     })
     .from(labOrders)
     .innerJoin(pets, eq(pets.id, labOrders.petId))
     .leftJoin(clinicMembers, eq(clinicMembers.id, labOrders.requestedByMemberId))
     .leftJoin(people, eq(people.id, clinicMembers.personId))
+    .leftJoin(
+      clinicPatients,
+      and(
+        eq(clinicPatients.petId, labOrders.petId),
+        eq(clinicPatients.clinicId, labOrders.clinicId),
+      ),
+    )
+    .leftJoin(
+      clinicOwners,
+      and(
+        eq(clinicOwners.id, clinicPatients.clinicOwnerId),
+        eq(clinicOwners.clinicId, labOrders.clinicId),
+      ),
+    )
     .where(and(...filters))
     .orderBy(desc(labOrders.requestedOn), desc(labOrders.createdAt))
     .limit(options.limit ?? 100);
@@ -110,12 +133,14 @@ export async function listLabOrders(
       attachmentId: line.attachmentId,
       resultedOn: line.resultedOn,
     }));
+    const national = order.ownerPhoneNational?.replace(/\D/g, "");
     return {
       ...order,
       status: deriveLabStatus(order, exams),
       exams,
       pendingCount: pendingExamCount(exams),
       ownerName: null,
+      ownerPhone: national ? `${order.ownerPhoneCountry ?? "51"}${national}` : null,
     };
   });
 

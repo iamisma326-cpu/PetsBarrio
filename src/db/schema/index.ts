@@ -579,9 +579,12 @@ export const clinicalAttachments = pgTable(
     clinicId: uuid("clinic_id")
       .notNull()
       .references(() => clinics.id, { onDelete: "cascade" }),
-    clinicalEntryId: uuid("clinical_entry_id")
-      .notNull()
-      .references(() => clinicalEntries.id, { onDelete: "cascade" }),
+    // Opcional: el PDF del laboratorio puede llegar sin una consulta detrás.
+    // Los adjuntos que sí nacen de una atención la siguen guardando, y el
+    // borrado en cascada de la atención se mantiene.
+    clinicalEntryId: uuid("clinical_entry_id").references(() => clinicalEntries.id, {
+      onDelete: "cascade",
+    }),
     petId: uuid("pet_id")
       .notNull()
       .references(() => pets.id, { onDelete: "cascade" }),

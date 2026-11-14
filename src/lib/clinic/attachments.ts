@@ -17,7 +17,8 @@ export type AttachmentSummary = {
   kind: string;
   caption: string | null;
   createdAt: Date;
-  clinicalEntryId: string;
+  /** Null en los adjuntos de laboratorio, que no cuelgan de una consulta. */
+  clinicalEntryId: string | null;
   /** URL firmada temporal; se genera al listar. */
   url: string;
 };

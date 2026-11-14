@@ -14,6 +14,8 @@ import {
 import { buildLabResultMessage } from "@/lib/clinic/share-message";
 import { todayInLima } from "@/lib/clinic/batch-format";
 
+import { LabResultAttachment } from "./lab-result-attachment";
+
 type LabExam = {
   id: string;
   examName: string;
@@ -26,6 +28,8 @@ type LabExam = {
 type LabOrder = {
   id: string;
   petName: string;
+  /** Teléfono del tutor para `wa.me`, o null si la ficha no lo tiene. */
+  ownerPhone: string | null;
   labName: string | null;
   status: LabStatus;
   requestedOn: string;
@@ -114,7 +118,43 @@ export function ClinicLab({
       patientName: order.petName,
       examSummary: summary,
     });
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+    // Con teléfono, WhatsApp abre el chat del tutor ya escrito. Sin él, `wa.me`
+    // obliga a elegir el contacto a mano, que es justo lo que se quiere evitar
+    // en el mostrador. Si no hay número se avisa en vez de abrir una pestaña
+    // que no lleva a ninguna parte.
+    if (!order.ownerPhone) {
+      setError(
+        "Esta mascota no tiene teléfono registrado. Agrégalo en la ficha del tutor para enviar por WhatsApp.",
+      );
+      return;
+    }
+    setError("");
+    window.open(
+      `https://wa.me/${order.ownerPhone.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`,
+      "_blank",
+      "noopener",
+    );
+  }
+
+  async function changeStatus(order: LabOrder, status: LabStatus) {
+    setError("");
+    try {
+      const response = await fetch(`/api/clinics/${clinicId}/lab-orders/${order.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setError(result.error ?? "No pudimos cambiar el estado.");
+        return;
+      }
+      const etiqueta = LAB_STATUS_LABEL[status];
+      setMessage(`Pedido marcado como ${etiqueta.toLowerCase()}.`);
+      await load();
+    } catch {
+      setError("No pudimos cambiar el estado. Revisa tu conexión.");
+    }
   }
 
   async function saveResult(order: LabOrder, exam: LabExam, value: string) {
@@ -277,6 +317,18 @@ export function ClinicLab({
                       ) : exam.resultText ? (
                         <p className="mt-1 whitespace-pre-line text-sm">{exam.resultText}</p>
                       ) : null}
+                      {canWrite ? (
+                        <LabResultAttachment
+                          clinicId={clinicId}
+                          orderId={order.id}
+                          lineId={exam.id}
+                          attachmentId={exam.attachmentId}
+                          onUploaded={() => {
+                            setMessage("Archivo adjuntado.");
+                            void load();
+                          }}
+                        />
+                      ) : null}
                     </li>
                   ))}
                 </ul>
@@ -287,14 +339,48 @@ export function ClinicLab({
                       ? "Todos los resultados están cargados."
                       : `Faltan ${pendingExamCount(order.exams)} de ${order.exams.length}.`}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => notifyOwner(order)}
-                    className="btn ml-auto inline-flex items-center gap-1 text-xs"
-                  >
-                    <MessageCircle size={13} aria-hidden="true" />
-                    Avisar por WhatsApp
-                  </button>
+                  {canWrite ? (
+                    <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                      {/* Marcar entregado solo tiene sentido con el resultado
+                          completo: si falta un examen, el tutor no recibió nada. */}
+                      {order.status === "listo" ? (
+                        <button
+                          type="button"
+                          onClick={() => void changeStatus(order, "entregado")}
+                          className="btn inline-flex items-center gap-1 text-xs"
+                        >
+                          <CheckCircle2 size={13} aria-hidden="true" />
+                          Marcar entregado
+                        </button>
+                      ) : null}
+                      {order.status === "pendiente" || order.status === "en_proceso" ? (
+                        <button
+                          type="button"
+                          onClick={() => void changeStatus(order, "cancelado")}
+                          className="text-xs text-muted underline-offset-2 hover:underline"
+                        >
+                          Cancelar pedido
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => notifyOwner(order)}
+                        className="btn inline-flex items-center gap-1 text-xs"
+                      >
+                        <MessageCircle size={13} aria-hidden="true" />
+                        Avisar por WhatsApp
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => notifyOwner(order)}
+                      className="btn ml-auto inline-flex items-center gap-1 text-xs"
+                    >
+                      <MessageCircle size={13} aria-hidden="true" />
+                      Avisar por WhatsApp
+                    </button>
+                  )}
                 </div>
               </li>
             );
