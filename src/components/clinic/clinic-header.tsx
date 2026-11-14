@@ -18,6 +18,10 @@ const TABS: Tab[] = [
   { segment: "/sala", label: "Sala" },
   { segment: "/citas", label: "Citas" },
   { segment: "/pacientes", label: "Pacientes" },
+  // Propietarios va justo después de Pacientes: es el mismo dato visto al
+  // revés (el tutor y sus mascotas) y se consulta cuando hay que corregir un
+  // teléfono o cobrar a alguien.
+  { segment: "/propietarios", label: "Propietarios" },
   // Vacunas va junto a Pacientes: es trabajo clínico del día (a quién le
   // toca el refuerzo), no administración del negocio.
   { segment: "/vacunas", label: "Vacunas" },

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   DURACION_MINUTOS,
-  buildStayMessage,
   canQuoteTransition,
   canStayTransition,
   cotizacionVencida,
@@ -12,10 +11,12 @@ import {
   montoDescuento,
   nochesHotel,
   quoteTotals,
+  stayNoticeFor,
   validarDescuento,
   VALIDEZ_DIAS,
   type DescuentoAplicable,
 } from "./operations";
+import { buildStayMessage } from "./share-message";
 
 const HOY = "2026-03-10";
 
@@ -249,6 +250,7 @@ describe("buildStayMessage", () => {
       petName: "Rocky",
       kind: "grooming",
       clinicName: "Veterinaria Huellitas",
+      notice: "lista",
     });
     expect(texto).toContain("Rocky");
     expect(texto).toContain("Veterinaria Huellitas");
@@ -294,5 +296,53 @@ describe("descuento aplicado a un cobro", () => {
   it("el último uso disponible sí se aplica", () => {
     const ultimo = { ...VIGENTE, maxUses: 1, usedCount: 0 };
     expect(validarDescuento(ultimo, HOY, "mixto")).toEqual({ ok: true });
+  });
+});
+
+describe("stayNoticeFor", () => {
+  it("no propone aviso para una estancia pendiente", () => {
+    expect(stayNoticeFor("grooming", "pendiente")).toBeNull();
+  });
+
+  it("avisa que empezó cuando está en proceso", () => {
+    expect(stayNoticeFor("grooming", "en_proceso")).toBe("en_proceso");
+  });
+
+  it("avisa que está lista cuando se completó", () => {
+    expect(stayNoticeFor("hotel", "completado")).toBe("lista");
+  });
+
+  it("avisa la cancelación", () => {
+    expect(stayNoticeFor("grooming", "cancelado")).toBe("cancelada");
+  });
+});
+
+describe("buildStayMessage", () => {
+  it("distingue grooming de hotel al avisar que empezó", () => {
+    const grooming = buildStayMessage({
+      clinicName: "Vet",
+      petName: "Rocky",
+      kind: "grooming",
+      notice: "en_proceso",
+    });
+    const hotel = buildStayMessage({
+      clinicName: "Vet",
+      petName: "Rocky",
+      kind: "hotel",
+      notice: "en_proceso",
+    });
+    expect(grooming).toContain("grooming");
+    expect(hotel).not.toContain("grooming");
+  });
+
+  it("nombra a la mascota y a la clínica", () => {
+    const texto = buildStayMessage({
+      clinicName: "Huellitas",
+      petName: "Luna",
+      kind: "hotel",
+      notice: "lista",
+    });
+    expect(texto).toContain("Luna");
+    expect(texto).toContain("Huellitas");
   });
 });

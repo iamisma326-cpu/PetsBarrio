@@ -5,6 +5,8 @@
  * le promete al tutor una fecha que no es.
  */
 
+import type { StayNoticeKind } from "./share-message";
+
 // ── Cotizaciones ──────────────────────────────────────────────────────────
 
 export const QUOTE_STATUS_VALUES = [
@@ -267,15 +269,27 @@ export function nochesHotel(inicio: string, fin: string): number {
 }
 
 /**
- * Aviso al tutor de que ya puede recoger a su mascota.
+ * Qué aviso corresponde según el estado de la estancia.
  *
- * Sin marca del producto: el mensaje es para que venga, no para vender.
+ * Se deriva del estado en vez de guardarse: el aviso no es un dato propio, es
+ * la consecuencia de dónde está el servicio. Guardarlo obligaría a
+ * mantenerlo sincronizado con el estado, y una estancia "completada" con un
+ * aviso "en proceso" en la base no significa nada.
+ *
+ * `pendiente` no tiene aviso: el tutor ya sabe que reservó. Lo que necesita
+ * es que le confirmen, y eso se ofrece aparte.
  */
-export function buildStayMessage(input: {
-  petName: string;
-  kind: StayKind;
-  clinicName: string;
-}): string {
-  const que = input.kind === "grooming" ? "el baño" : "la estancia";
-  return `Hola, le escribimos de ${input.clinicName}. ${input.petName} ya terminó ${que} y puede venir a recogerlo.`;
+export function stayNoticeFor(kind: StayKind, status: StayStatus): StayNoticeKind | null {
+  if (status === "en_proceso") return "en_proceso";
+  if (status === "completado") return "lista";
+  if (status === "cancelado") return "cancelada";
+  return null;
 }
+
+/** Etiqueta del botón de aviso, según el momento. */
+export const STAY_NOTICE_LABEL: Record<StayNoticeKind, string> = {
+  confirmada: "Confirmar reserva",
+  en_proceso: "Avisar que empezó",
+  lista: "Avisar que está listo",
+  cancelada: "Avisar cancelación",
+};

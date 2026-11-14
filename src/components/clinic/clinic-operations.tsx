@@ -1,6 +1,6 @@
 "use client";
 
-import { BedDouble, Loader2, Megaphone, Plus, Scissors, Tag, Users } from "lucide-react";
+import { BedDouble, Loader2, Megaphone, MessageCircle, Plus, Scissors, Tag, Users } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { todayInLima } from "@/lib/clinic/batch-format";
@@ -10,16 +10,19 @@ import {
   MOTIVO_LABEL,
   QUOTE_STATUS_LABEL,
   STAY_KIND_LABEL,
+  STAY_NOTICE_LABEL,
   STAY_STATUS_LABEL,
   canQuoteTransition,
   canStayTransition,
   estadoEfectivo,
   quoteTotals,
+  stayNoticeFor,
   validarDescuento,
   type QuoteStatus,
   type StayKind,
   type StayStatus,
 } from "@/lib/clinic/operations";
+import { buildStayMessage, type StayNoticeKind } from "@/lib/clinic/share-message";
 
 type Pestaña = "cotizaciones" | "grooming" | "hotel" | "descuentos" | "campanas";
 
@@ -41,6 +44,8 @@ type Stay = {
   id: string;
   petName: string;
   ownerName: string | null;
+  /** Teléfono del tutor para `wa.me`, o null si la ficha no lo tiene. */
+  ownerPhone: string | null;
   kind: StayKind;
   status: StayStatus;
   startsAt: string;
@@ -145,6 +150,33 @@ export function ClinicOperations({
     } finally {
       setGuardando(false);
     }
+  }
+
+  /**
+   * Abre WhatsApp con el mensaje del momento.
+   *
+   * Igual que en el resto del proyecto: si la ficha no tiene teléfono se avisa
+   * en vez de abrir una pestaña que obliga a elegir contacto a mano.
+   */
+  function avisarEstancia(stay: Stay, notice: StayNoticeKind) {
+    if (!stay.ownerPhone) {
+      setError(
+        `${stay.petName} no tiene teléfono del tutor registrado. Agrégalo en Propietarios para avisar por WhatsApp.`,
+      );
+      return;
+    }
+    setError(null);
+    const texto = buildStayMessage({
+      clinicName: "la veterinaria",
+      petName: stay.petName,
+      kind: stay.kind === "grooming" ? "grooming" : "hotel",
+      notice,
+    });
+    window.open(
+      `https://wa.me/${stay.ownerPhone.replace(/\D/g, "")}?text=${encodeURIComponent(texto)}`,
+      "_blank",
+      "noopener",
+    );
   }
 
   const grooming = stays.filter((s) => s.kind === "grooming");
@@ -402,6 +434,32 @@ export function ClinicOperations({
                           ))}
                         </div>
                       ) : null}
+
+                      {/* El aviso se ofrece aparte del cambio de estado: en el
+                          mostrador se actualiza el estado con el cliente
+                          delante y se avisa por WhatsApp solo cuando hace
+                          falta. Juntarlos obligaría a enviar siempre. */}
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2">
+                        <span className="text-xs text-slate-400">Avisar al tutor:</span>
+                        {stayNoticeFor(s.kind, s.status) ? (
+                          <button
+                            type="button"
+                            onClick={() => avisarEstancia(s, stayNoticeFor(s.kind, s.status)!)}
+                            className="inline-flex items-center gap-1 rounded-full border border-[#cfe6d8] bg-[#f3faf6] px-2.5 py-1 text-xs font-medium text-[#1f6b45] transition hover:bg-[#e6f5ec]"
+                          >
+                            <MessageCircle size={12} aria-hidden="true" />
+                            {STAY_NOTICE_LABEL[stayNoticeFor(s.kind, s.status)!]}
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => avisarEstancia(s, "confirmada")}
+                          className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-2.5 py-1 text-xs text-slate-600 transition hover:bg-slate-50"
+                        >
+                          <MessageCircle size={12} aria-hidden="true" />
+                          Confirmar cita
+                        </button>
+                      </div>
                     </div>
                   );
                 })

@@ -264,6 +264,14 @@ export const createClinicOwnerSchema = z.object({
   notes: trimmed(600).optional(),
 });
 
+/**
+ * Edición de un tutor existente.
+ *
+ * Reutiliza las reglas del alta para no tener dos definiciones de "teléfono
+ * válido" que se desincronicen.
+ */
+export const updateClinicOwnerSchema = createClinicOwnerSchema;
+
 /** Datos de la mascota cuando se crea desde la clínica. */
 export const createClinicPetSchema = z.object({
   name: trimmed(80).min(2, "Escribe el nombre de la mascota."),

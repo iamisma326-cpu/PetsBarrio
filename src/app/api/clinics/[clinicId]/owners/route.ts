@@ -1,4 +1,4 @@
-import { and, eq, ilike, or, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 import { db } from "@/db/client";
@@ -6,6 +6,7 @@ import { clinicOwners, people } from "@/db/schema";
 import { auth } from "@/lib/auth/server";
 import { canWriteClinicalRecords, getClinicAccess } from "@/lib/clinic/access";
 import { composeDisplayName, normalizePersonName } from "@/lib/identity/names";
+import { listOwners } from "@/lib/clinic/owners";
 import { normalizePhone } from "@/lib/identity/phone";
 import { createClinicOwnerSchema } from "@/lib/validation/clinic";
 
@@ -31,55 +32,9 @@ export async function GET(request: Request, { params }: RouteContext<"/api/clini
   }
 
   const query = new URL(request.url).searchParams.get("q")?.trim() ?? "";
-
-  const filters = [eq(clinicOwners.clinicId, clinicId)];
-
-  if (query.length >= 2) {
-    // Normalización del término igual que la columna generada: minúsculas.
-    // `immutable_unaccent` se aplica también al término de búsqueda.
-    const normalized = query.toLowerCase();
-    const phoneDigits = query.replace(/\D/g, "");
-
-    const conditions = [
-      sql`${people.fullNameNormalized} LIKE ${`%${normalized}%`}`,
-    ];
-
-    if (phoneDigits.length >= 3) {
-      conditions.push(sql`${clinicOwners.phoneNational} LIKE ${`%${phoneDigits}%`}`);
-    }
-
-    conditions.push(ilike(people.documentNumber, `%${query}%`));
-
-    filters.push(or(...conditions)!);
-  }
-
-  const rows = await db
-    .select({
-      id: clinicOwners.id,
-      linkedUserId: clinicOwners.linkedUserId,
-      phoneCountryCode: clinicOwners.phoneCountryCode,
-      phoneNational: clinicOwners.phoneNational,
-      phoneKind: clinicOwners.phoneKind,
-      email: clinicOwners.email,
-      title: people.title,
-      givenNames: people.givenNames,
-      paternalSurname: people.paternalSurname,
-      maternalSurname: people.maternalSurname,
-    })
-    .from(clinicOwners)
-    .innerJoin(people, eq(people.id, clinicOwners.personId))
-    .where(and(...filters))
-    .orderBy(people.paternalSurname, people.maternalSurname, people.givenNames)
-    .limit(50);
-
-  const owners = rows.map(
-    ({ title, givenNames, paternalSurname, maternalSurname, ...owner }) => ({
-      ...owner,
-      displayName:
-        composeDisplayName({ title, givenNames, paternalSurname, maternalSurname }) ||
-        "Tutor sin nombre",
-    }),
-  );
+  // La búsqueda y el agrupado de mascotas viven en `listOwners`: así el
+  // buscador de la ficha y el módulo de propietarios devuelven lo mismo.
+  const owners = await listOwners(clinicId, { query, limit: 50 });
 
   return NextResponse.json({ owners });
 }

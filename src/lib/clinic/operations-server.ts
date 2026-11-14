@@ -7,7 +7,10 @@ import {
   campaignRecipients,
   campaigns,
   clinics,
+  clinicOwners,
+  clinicPatients,
   discounts,
+  people,
   pets,
   clinicProducts,
   purchaseLines,
@@ -20,8 +23,8 @@ import {
   suppliers,
 } from "@/db/schema";
 import { todayInLima } from "@/lib/clinic/batch-format";
+import { composeDisplayName } from "@/lib/identity/names";
 
-import { getPetOwnerName } from "./access";
 import { MOTIVO_LABEL, montoDescuento, validarDescuento } from "./operations";
 import { debeTerminar, siguienteEstado, type EstadoCampania } from "./campaigns";
 import { formatRecordCode, siguienteNumero } from "./record-code";
@@ -175,6 +178,8 @@ export type Stay = {
   petId: string;
   petName: string;
   ownerName: string | null;
+  /** Teléfono del tutor listo para `wa.me`, o null si la ficha no lo tiene. */
+  ownerPhone: string | null;
   kind: string;
   status: string;
   startsAt: string;
@@ -201,9 +206,31 @@ export async function listStays(clinicId: string, kind?: string): Promise<Stay[]
       priceCents: stays.priceCents,
       specifications: stays.specifications,
       notes: stays.notes,
+      // El tutor se trae en la misma consulta. Antes se pedía con
+      // `getPetOwnerName` una vez por fila, que con 200 estancias son 200
+      // viajes a la base para pintar una lista.
+      ownerCountry: clinicOwners.phoneCountryCode,
+      ownerNational: clinicOwners.phoneNational,
+      ownerGivenNames: people.givenNames,
+      ownerPaternal: people.paternalSurname,
     })
     .from(stays)
     .innerJoin(pets, eq(pets.id, stays.petId))
+    .leftJoin(
+      clinicPatients,
+      and(
+        eq(clinicPatients.petId, stays.petId),
+        eq(clinicPatients.clinicId, stays.clinicId),
+      ),
+    )
+    .leftJoin(
+      clinicOwners,
+      and(
+        eq(clinicOwners.id, clinicPatients.clinicOwnerId),
+        eq(clinicOwners.clinicId, stays.clinicId),
+      ),
+    )
+    .leftJoin(people, eq(people.id, clinicOwners.personId))
     .where(and(...filtros))
     .orderBy(desc(stays.startsAt))
     .limit(200);
@@ -217,17 +244,19 @@ export async function listStays(clinicId: string, kind?: string): Promise<Stay[]
     .where(sql`${stayEntries.stayId} IN ${ids}`)
     .orderBy(desc(stayEntries.registeredAt));
 
-  const nombres = new Map<string, string | null>();
   const resultado: Stay[] = [];
   for (const row of rows) {
-    if (!nombres.has(row.petId)) {
-      nombres.set(row.petId, await getPetOwnerName(clinicId, row.petId));
-    }
+    const national = row.ownerNational?.replace(/\D/g, "");
     resultado.push({
       ...row,
       startsAt: row.startsAt.toISOString(),
       endsAt: row.endsAt ? row.endsAt.toISOString() : null,
-      ownerName: nombres.get(row.petId) ?? null,
+      ownerName:
+        composeDisplayName({
+          givenNames: row.ownerGivenNames ?? "",
+          paternalSurname: row.ownerPaternal ?? "",
+        }) || null,
+      ownerPhone: national ? `${row.ownerCountry ?? "51"}${national}` : null,
       entries: entradas
         .filter((e) => e.stayId === row.id)
         .map((e) => ({
