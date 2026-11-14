@@ -208,11 +208,24 @@ export function ClinicCash({
   // Un comprobante puede tener varias líneas: consulta + vacuna + antipulgas
   // en una sola boleta, como en el mostrador real.
   const [lines, setLines] = useState<
-    { key: string; description: string; quantity: string; price: string; productId?: string }[]
+    {
+      key: string;
+      description: string;
+      quantity: string;
+      price: string;
+      productId?: string;
+      serviceId?: string;
+    }[]
   >([{ key: "l1", description: "", quantity: "1", price: "" }]);
   // Productos del inventario para cobrarlos con descuento de stock.
   const [products, setProducts] = useState<
     { id: string; name: string; priceCents: number; stockCurrent: number; unit: string }[]
+  >([]);
+  // Servicios del catálogo. No cambian el precio (el cajero lo escribe), pero
+  // sí marcan la línea como servicio: sin eso un cupón de "solo servicios" no
+  // encuentra ninguna línea a la que aplicarse.
+  const [services, setServices] = useState<
+    { id: string; name: string; priceCents: number }[]
   >([]);
 
   // Egresos: sin ellos el arqueo no explica por qué falta dinero.
@@ -224,13 +237,19 @@ export function ClinicCash({
     setLoading(true);
     setError("");
     try {
-      const [invoiceRes, sessionRes, productRes] = await Promise.all([
+      const [invoiceRes, sessionRes, productRes, serviceRes] = await Promise.all([
         fetch(`/api/clinics/${clinicId}/invoices?from=${day}&to=${day}&filter=${shareFilter}`, {
           cache: "no-store",
         }),
         fetch(`/api/clinics/${clinicId}/cash-sessions?from=${day}&to=${day}`, { cache: "no-store" }),
         fetch(`/api/clinics/${clinicId}/products`, { cache: "no-store" }),
+        fetch(`/api/clinics/${clinicId}/services`, { cache: "no-store" }),
       ]);
+
+      if (serviceRes.ok) {
+        const serviceData = await serviceRes.json();
+        setServices(serviceData.services ?? []);
+      }
 
       if (productRes.ok) {
         const productData = await productRes.json();
@@ -353,6 +372,9 @@ export function ClinicCash({
         quantity: Math.max(1, Number(line.quantity) || 1),
         unitPriceCents: solesToCents(line.price),
         ...(line.productId ? { productId: line.productId } : {}),
+        // Solo si no es producto: una línea no puede ser las dos cosas, y el
+        // producto manda porque es el que descuenta stock.
+        ...(!line.productId && line.serviceId ? { serviceId: line.serviceId } : {}),
       }));
 
     if (cleanLines.length === 0) {
@@ -956,6 +978,41 @@ export function ClinicCash({
                         );
                       }}
                     />
+                    {/* Marcar la línea como servicio permite que un cupón de
+                        "solo servicios" la encuentre. No pone el precio: el
+                        cajero escribe lo que cobra de verdad. */}
+                    {services.length > 0 && !line.productId ? (
+                      <select
+                        aria-label={`Servicio del catálogo ${index + 1}`}
+                        className="field-control mt-1 text-xs"
+                        value={line.serviceId ?? ""}
+                        onChange={(event) => {
+                          const serviceId = event.currentTarget.value;
+                          const service = services.find((item) => item.id === serviceId);
+                          setLines((current) =>
+                            current.map((item) =>
+                              item.key === line.key
+                                ? {
+                                    ...item,
+                                    serviceId: serviceId || undefined,
+                                    description:
+                                      service && !item.description.trim()
+                                        ? service.name
+                                        : item.description,
+                                  }
+                                : item,
+                            ),
+                          );
+                        }}
+                      >
+                        <option value="">— Sin servicio del catálogo —</option>
+                        {services.map((service) => (
+                          <option key={service.id} value={service.id}>
+                            {service.name}
+                          </option>
+                        ))}
+                      </select>
+                    ) : null}
                     {/* Elegir un producto del inventario descuenta stock al cobrar. */}
                     {products.length > 0 ? (
                       <select
@@ -971,6 +1028,8 @@ export function ClinicCash({
                                 ? {
                                     ...item,
                                     productId: productId || undefined,
+                                    // Un producto no puede ser también servicio.
+                                    serviceId: productId ? undefined : item.serviceId,
                                     description: product ? product.name : item.description,
                                     price: product
                                       ? (product.priceCents / 100).toFixed(2)
