@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Building2, Inbox, LayoutDashboard, Users } from "lucide-react";
 
+import { AdminNav } from "@/components/platform/admin-nav";
 import { AdminSignOut } from "@/components/platform/admin-sign-out";
 import { auth } from "@/lib/auth/server";
 import { contarSolicitudesNuevas, esAdminActual } from "@/lib/platform/admin-server";
@@ -36,25 +35,14 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </div>
         </div>
 
-        <nav className="ad-nav">
-          <Link className="ad-nav-link" href="/admin">
-            <LayoutDashboard size={17} aria-hidden="true" />
-            Resumen
-          </Link>
-          <Link className="ad-nav-link" href="/admin/solicitudes">
-            <Inbox size={17} aria-hidden="true" />
-            Solicitudes
-            {nuevas > 0 ? <span className="ad-badge">{nuevas}</span> : null}
-          </Link>
-          <Link className="ad-nav-link" href="/admin/clinicas">
-            <Building2 size={17} aria-hidden="true" />
-            Clínicas
-          </Link>
-          <Link className="ad-nav-link" href="/admin/usuarios">
-            <Users size={17} aria-hidden="true" />
-            Usuarios
-          </Link>
-        </nav>
+        <AdminNav
+          items={[
+            { href: "/admin", label: "Resumen", icon: "resumen" },
+            { href: "/admin/solicitudes", label: "Solicitudes", icon: "solicitudes", badge: nuevas },
+            { href: "/admin/clinicas", label: "Clínicas", icon: "clinicas" },
+            { href: "/admin/usuarios", label: "Usuarios", icon: "usuarios" },
+          ]}
+        />
 
         <div className="ad-sidebar-foot">
           <p className="ad-user">{admin.email}</p>
