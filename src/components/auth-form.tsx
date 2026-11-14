@@ -10,6 +10,34 @@ type Props = {
   mode: "sign-in" | "sign-up";
 };
 
+/**
+ * Traduce los errores de Neon Auth a algo que la persona entienda.
+ *
+ * Sin esto, un correo ya registrado muestra "Ocurrió un error de conexión",
+ * que manda a revisar el wifi cuando el problema es otro. Los códigos vienen
+ * de Better Auth.
+ */
+function mensajeDeError(codigo: string | undefined, porDefecto: string): string {
+  switch (codigo) {
+    case "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL":
+    case "USER_ALREADY_EXISTS":
+      return "Ese correo ya tiene una cuenta. Inicia sesión en lugar de registrarte.";
+    case "INVALID_EMAIL_OR_PASSWORD":
+    case "INVALID_PASSWORD":
+      return "Correo o contraseña incorrectos.";
+    case "USER_NOT_FOUND":
+      return "No existe una cuenta con ese correo.";
+    case "PASSWORD_TOO_SHORT":
+      return "La contraseña necesita al menos 8 caracteres.";
+    case "INVALID_EMAIL":
+      return "Escribe un correo válido.";
+    case "TOO_MANY_REQUESTS":
+      return "Demasiados intentos seguidos. Espera un momento.";
+    default:
+      return porDefecto;
+  }
+}
+
 export function AuthForm({ mode }: Props) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
@@ -51,7 +79,12 @@ export function AuthForm({ mode }: Props) {
         : await authClient.signIn.email({ email, password });
 
       if (result.error) {
-        setError(result.error.message || "No se pudo completar la solicitud.");
+        setError(
+          mensajeDeError(
+            result.error.code,
+            result.error.message || "No se pudo completar la solicitud.",
+          ),
+        );
         return;
       }
 
@@ -63,12 +96,20 @@ export function AuthForm({ mode }: Props) {
 
       router.replace("/dashboard");
       router.refresh();
-    } catch {
+    } catch (cause) {
       if (accountCreated) {
         setProfileToSave({ givenNames, surnames });
         setError("Tu cuenta se creó, pero no pudimos guardar tus nombres y apellidos. Vuelve a intentarlo; no necesitas crear otra cuenta.");
       } else {
-        setError("Ocurrió un error de conexión. Intenta nuevamente.");
+        // Algunos fallos de Better Auth llegan como excepción y no como
+        // `result.error`. Se intenta leer el código antes de culpar a la red.
+        const codigo =
+          typeof cause === "object" && cause !== null && "code" in cause
+            ? String((cause as { code?: unknown }).code)
+            : undefined;
+        setError(
+          mensajeDeError(codigo, "Ocurrió un error de conexión. Intenta nuevamente."),
+        );
       }
     } finally {
       setPending(false);
